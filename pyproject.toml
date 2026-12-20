@@ -1,0 +1,24 @@
+[project]
+name = "ai-papers-daily"
+version = "0.1.0"
+description = "Daily AI paper discovery, deep Chinese analysis, static site publishing, and Feishu read-tracking system."
+requires-python = ">=3.11"
+dependencies = [
+    "beautifulsoup4>=4.12.3",
+    "httpx>=0.28.0",
+    "mkdocs-material>=9.5.49",
+    "mkdocs-minify-plugin>=0.8.0",
+    "openai>=1.58.0",
+    "pymdown-extensions>=10.12",
+    "pymupdf>=1.25.0",
+    "pyyaml>=6.0.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

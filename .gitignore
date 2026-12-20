@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# MkDocs build outputs (generated in CI / local preview)
+docs/index.md
+docs/20*/
+docs/assets/
+mkdocs.yml
+site/
+
+# Node / Cloudflare Worker
+worker/node_modules/
+worker/.wrangler/
+worker/dist/
+worker/.dev.vars
+
+# Secrets / local env
+.env
+.env.local
+.DS_Store

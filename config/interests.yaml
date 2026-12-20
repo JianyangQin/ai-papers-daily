@@ -1,0 +1,121 @@
+interests:
+  - id: llm-architecture
+    name: LLM 架构与训练
+    categories:
+      - cs.CL
+      - cs.LG
+    keywords:
+      - large language model
+      - transformer
+      - pretraining
+      - attention
+      - kv cache
+      - moe
+      - tokenizer
+    weight: 1.0
+    status: active
+    source: preset
+
+  - id: agent-tools
+    name: Agent 与工具调用
+    categories:
+      - cs.AI
+      - cs.CL
+      - cs.MA
+    keywords:
+      - agent
+      - multi-agent
+      - tool use
+      - function calling
+      - mcp
+      - computer use
+      - self-evolving
+    weight: 1.2
+    status: active
+    source: preset
+
+  - id: rl-reasoning
+    name: 强化学习与推理
+    categories:
+      - cs.LG
+      - cs.AI
+      - cs.CL
+    keywords:
+      - reinforcement learning
+      - reasoning
+      - chain-of-thought
+      - grpo
+      - rlvr
+      - post-training
+      - test-time scaling
+    weight: 1.1
+    status: active
+    source: preset
+
+  - id: multimodal-vlm
+    name: 多模态与 VLM
+    categories:
+      - cs.CV
+      - cs.CL
+      - cs.AI
+    keywords:
+      - vision-language
+      - multimodal
+      - vlm
+      - video understanding
+      - world model
+      - embodied
+    weight: 1.0
+    status: active
+    source: preset
+
+  - id: rag-memory
+    name: RAG 与记忆系统
+    categories:
+      - cs.CL
+      - cs.IR
+      - cs.AI
+    keywords:
+      - retrieval-augmented
+      - rag
+      - memory
+      - long context
+      - knowledge graph
+      - context compression
+    weight: 1.0
+    status: active
+    source: preset
+
+  - id: coding-agent
+    name: 代码智能体与工程实践
+    categories:
+      - cs.SE
+      - cs.CL
+      - cs.AI
+    keywords:
+      - coding agent
+      - software engineering
+      - swe-bench
+      - code generation
+      - program repair
+      - verifier
+    weight: 1.1
+    status: active
+    source: preset
+
+  - id: eval-safety
+    name: AI 评测与安全
+    categories:
+      - cs.AI
+      - cs.CL
+      - cs.CR
+    keywords:
+      - benchmark
+      - evaluation
+      - alignment
+      - hallucination
+      - safety
+      - red teaming
+    weight: 0.9
+    status: active
+    source: preset
