@@ -16,6 +16,7 @@ export interface HotPaper {
   title_zh: string;
   topic: string;
   site_url: string;
+  summary_short: string;
   open_users: number;
   finish_users: number;
   upvotes: number;
@@ -52,7 +53,8 @@ function periodStartIso(period: StatsPeriod): string | null {
 
 export async function getLeaderboard(
   db: D1Database,
-  period: StatsPeriod = "week"
+  period: StatsPeriod = "week",
+  hotLimit = 5
 ): Promise<LeaderboardData> {
   const since = periodStartIso(period);
   const timeClause = since ? "AND r.first_at >= ?" : "";
@@ -96,12 +98,14 @@ export async function getLeaderboard(
     };
   });
 
+  const safeHotLimit = Math.min(Math.max(Math.trunc(hotLimit), 1), 50);
   const hotSql = `
     SELECT
       p.paper_id,
       p.title_zh,
       p.topic,
       p.site_url,
+      p.summary_short,
       SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END) AS open_users,
       SUM(CASE WHEN r.event_type = 'finish' THEN 1 ELSE 0 END) AS finish_users,
       SUM(CASE WHEN r.event_type = 'upvote' THEN 1 ELSE 0 END) AS upvotes
@@ -110,10 +114,13 @@ export async function getLeaderboard(
     WHERE 1 = 1 ${timeClause}
     GROUP BY p.paper_id
     ORDER BY open_users DESC, finish_users DESC, upvotes DESC
-    LIMIT 5
+    LIMIT ?
   `;
   const hotStmt = db.prepare(hotSql);
-  const { results: hotRows } = await (since ? hotStmt.bind(since) : hotStmt).all<HotPaper>();
+  const { results: hotRows } = await (since
+    ? hotStmt.bind(since, safeHotLimit)
+    : hotStmt.bind(safeHotLimit)
+  ).all<HotPaper>();
   const hot_papers = hotRows.map((r) => ({
     ...r,
     open_users: Number(r.open_users ?? 0),

@@ -22,7 +22,7 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   app.route("/", createRedirectRouter(options));
 
   // Feishu interactive card & event callbacks
-  app.route("/feishu/card", createFeishuCardRouter());
+  app.route("/feishu/card", createFeishuCardRouter(options));
   app.route("/feishu/event", createFeishuEventRouter(options));
 
   // Bearer-protected REST APIs

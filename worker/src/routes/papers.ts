@@ -60,9 +60,43 @@ export async function submitPaperRequest(
   };
 }
 
+export async function queryPaperByIdWithStats(
+  db: D1Database,
+  paperId: string
+): Promise<PaperWithStats | null> {
+  const row = await db
+    .prepare(
+      `SELECT
+         p.*,
+         COALESCE(SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END), 0) AS open_users,
+         COALESCE(SUM(CASE WHEN r.event_type = 'finish' THEN 1 ELSE 0 END), 0) AS finish_users,
+         COALESCE(SUM(CASE WHEN r.event_type = 'upvote' THEN 1 ELSE 0 END), 0) AS upvotes
+       FROM papers p
+       LEFT JOIN read_events r ON r.paper_id = p.paper_id
+       WHERE p.paper_id = ?
+       GROUP BY p.paper_id`
+    )
+    .bind(paperId)
+    .first<PaperWithStats>();
+
+  if (!row) return null;
+  return {
+    ...row,
+    open_users: Number(row.open_users ?? 0),
+    finish_users: Number(row.finish_users ?? 0),
+    upvotes: Number(row.upvotes ?? 0),
+  };
+}
+
 export async function queryPapersWithStats(
   db: D1Database,
-  filters: { date?: string; topic?: string; limit?: number; offset?: number } = {}
+  filters: {
+    date?: string;
+    topic?: string;
+    source_type?: string;
+    limit?: number;
+    offset?: number;
+  } = {}
 ): Promise<PaperWithStats[]> {
   const clauses: string[] = [];
   const params: unknown[] = [];
@@ -75,9 +109,15 @@ export async function queryPapersWithStats(
     clauses.push("p.topic = ?");
     params.push(filters.topic);
   }
+  if (filters.source_type) {
+    clauses.push("p.source_type = ?");
+    params.push(filters.source_type);
+  }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200);
-  const offset = Math.max(filters.offset ?? 0, 0);
+  const rawLimit = Number.isFinite(filters.limit) ? Number(filters.limit) : 50;
+  const rawOffset = Number.isFinite(filters.offset) ? Number(filters.offset) : 0;
+  const limit = Math.min(Math.max(Math.trunc(rawLimit), 1), 200);
+  const offset = Math.max(Math.trunc(rawOffset), 0);
 
   const sql = `
     SELECT
@@ -89,7 +129,7 @@ export async function queryPapersWithStats(
     LEFT JOIN read_events r ON r.paper_id = p.paper_id
     ${where}
     GROUP BY p.paper_id
-    ORDER BY p.published_date DESC, p.created_at DESC
+    ORDER BY p.published_date DESC, p.paper_id ASC
     LIMIT ? OFFSET ?
   `;
   const { results } = await db
@@ -112,9 +152,21 @@ export function createPapersRouter(options: AppOptions = {}): Hono<{ Bindings: E
   router.get("/", async (c) => {
     const date = c.req.query("date");
     const topic = c.req.query("topic");
-    const limit = c.req.query("limit") ? Number(c.req.query("limit")) : 50;
-    const offset = c.req.query("offset") ? Number(c.req.query("offset")) : 0;
-    const papers = await queryPapersWithStats(c.env.DB, { date, topic, limit, offset });
+    const sourceType = c.req.query("source_type");
+    const limitParam = c.req.query("limit");
+    const offsetParam = c.req.query("offset");
+    const limit = limitParam !== undefined ? Number(limitParam) : 50;
+    const offset = offsetParam !== undefined ? Number(offsetParam) : 0;
+    if (!Number.isFinite(limit) || !Number.isFinite(offset)) {
+      return c.json({ error: "Query parameters 'limit' and 'offset' must be numbers" }, 400);
+    }
+    const papers = await queryPapersWithStats(c.env.DB, {
+      date,
+      topic,
+      source_type: sourceType,
+      limit,
+      offset,
+    });
     return c.json({ papers });
   });
 
@@ -130,14 +182,21 @@ export function createPapersRouter(options: AppOptions = {}): Hono<{ Bindings: E
     let upserted = 0;
 
     for (const p of body.papers) {
-      const arxivId = normalizeArxivId(p.arxiv_id);
+      let arxivId: string;
+      try {
+        arxivId = normalizeArxivId(p.arxiv_id);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
+
+      // Handle both paper_id and cross-date arxiv_id uniqueness cleanly
       await c.env.DB.prepare(
         `INSERT INTO papers (
            paper_id, arxiv_id, title, title_zh, topic, published_date,
            site_url, arxiv_url, summary_short, source_type, submitted_by,
            feishu_message_id, created_at
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(paper_id) DO UPDATE SET
+         ON CONFLICT(arxiv_id) DO UPDATE SET
            title = excluded.title,
            title_zh = excluded.title_zh,
            topic = excluded.topic,
@@ -162,7 +221,6 @@ export function createPapersRouter(options: AppOptions = {}): Hono<{ Bindings: E
         )
         .run();
 
-      // Mark matching candidate published if present
       await c.env.DB.prepare(
         "UPDATE candidates SET status = 'published' WHERE arxiv_id = ? AND batch_date = ?"
       )

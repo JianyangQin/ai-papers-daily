@@ -214,7 +214,7 @@ def select_top_papers(
 
     for c in sorted_rest:
         aid = normalize_arxiv_id(c.arxiv_id)
-        if aid in seen_ids or aid in rejects or c.status == "rejected":
+        if aid in seen_ids or aid in rejects or c.status in {"rejected", "published", "failed"}:
             continue
         topic = c.primary_topic or "其他"
         if topic_counts.get(topic, 0) < max_per_topic:

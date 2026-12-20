@@ -22,6 +22,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: papers-write
+  cancel-in-progress: false
+
 jobs:
   submit-paper:
     runs-on: ubuntu-latest
@@ -53,18 +57,24 @@ jobs:
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+          INPUT_ARXIV_ID: ${{ github.event.inputs.arxiv_id }}
+          INPUT_TOPIC: ${{ github.event.inputs.topic }}
+          INPUT_SUBMITTED_BY: ${{ github.event.inputs.submitted_by }}
+          INPUT_PUSH_FEISHU: ${{ github.event.inputs.push_feishu }}
         run: |
-          NO_PUSH_FLAG=""
-          if [ "${{ github.event.inputs.push_feishu }}" = "false" ]; then
-            NO_PUSH_FLAG="--no-push"
+          args=(
+            --arxiv "$INPUT_ARXIV_ID"
+            --topic "$INPUT_TOPIC"
+            --submitted-by "$INPUT_SUBMITTED_BY"
+          )
+          if [ "$INPUT_PUSH_FEISHU" = "false" ]; then
+            args+=(--no-push)
           fi
-          uv run python -m pipeline.run_submit \
-            --arxiv "${{ github.event.inputs.arxiv_id }}" \
-            --topic "${{ github.event.inputs.topic }}" \
-            --submitted-by "${{ github.event.inputs.submitted_by }}" \
-            $NO_PUSH_FLAG
+          uv run python -m pipeline.run_submit "${args[@]}"
 
       - name: Commit and push paper
+        env:
+          INPUT_ARXIV_ID: ${{ github.event.inputs.arxiv_id }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -73,5 +83,6 @@ jobs:
             echo "No changes to commit."
             exit 0
           fi
-          git commit -m "chore(papers): add submitted paper ${{ github.event.inputs.arxiv_id }}"
+          git commit -m "chore(papers): add submitted paper ${INPUT_ARXIV_ID}"
+          git pull --rebase origin main
           git push origin main

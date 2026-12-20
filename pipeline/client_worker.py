@@ -68,15 +68,24 @@ class WorkerClient:
             self.create_interest(item)
         return self.get_interests(status="active")
 
-    def get_published_arxiv_ids(self, limit: int = 200) -> set[str]:
-        resp = self._client.get(
-            f"{self.base_url}/api/papers",
-            params={"limit": limit, "offset": 0},
-            headers=self._headers(),
-        )
-        resp.raise_for_status()
-        papers = resp.json().get("papers", [])
-        return {str(p["arxiv_id"]) for p in papers if p.get("arxiv_id")}
+    def get_published_arxiv_ids(self, page_size: int = 200) -> set[str]:
+        ids: set[str] = set()
+        offset = 0
+        while True:
+            resp = self._client.get(
+                f"{self.base_url}/api/papers",
+                params={"limit": page_size, "offset": offset},
+                headers=self._headers(),
+            )
+            resp.raise_for_status()
+            papers = resp.json().get("papers", [])
+            for p in papers:
+                if p.get("arxiv_id"):
+                    ids.add(str(p["arxiv_id"]))
+            if len(papers) < page_size:
+                break
+            offset += page_size
+        return ids
 
     def ingest_candidates(self, batch_date: str, candidates: list[CandidatePaper]) -> dict[str, Any]:
         resp = self._client.post(
@@ -108,10 +117,10 @@ class WorkerClient:
         resp.raise_for_status()
         return resp.json()
 
-    def get_leaderboard(self, period: str = "week") -> dict[str, Any]:
+    def get_leaderboard(self, period: str = "week", hot_limit: int = 20) -> dict[str, Any]:
         resp = self._client.get(
             f"{self.base_url}/api/stats/leaderboard",
-            params={"period": period},
+            params={"period": period, "hot_limit": hot_limit},
             headers=self._headers(),
         )
         resp.raise_for_status()

@@ -21,7 +21,7 @@ from pipeline.fetchers.arxiv import fetch_arxiv_papers
 from pipeline.fetchers.hf_daily import fetch_hf_daily_papers
 from pipeline.models import CandidatePaper, ExtractedPaper, Interest, PublishedPaper
 from pipeline.ranking import coarse_rank_candidates, merge_and_dedup, select_top_papers
-from pipeline.writer import write_paper_analysis
+from pipeline.writer import parse_article_frontmatter, write_paper_analysis
 
 
 def _discover_local_arxiv_ids(papers_dir: Path) -> set[str]:
@@ -29,10 +29,12 @@ def _discover_local_arxiv_ids(papers_dir: Path) -> set[str]:
     if not papers_dir.exists():
         return ids
     for md in papers_dir.glob("20*/*.md"):
-        # Filename stem ends with _<arxiv_id>
-        parts = md.stem.rsplit("_", 1)
-        if len(parts) == 2:
-            ids.add(parts[1])
+        try:
+            meta, _ = parse_article_frontmatter(md.read_text(encoding="utf-8"))
+            if meta.get("arxiv_id"):
+                ids.add(str(meta["arxiv_id"]))
+        except Exception:
+            continue
     return ids
 
 

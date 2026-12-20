@@ -305,6 +305,33 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       if (url.includes("/im/v1/messages")) {
         return new Response(JSON.stringify({ code: 0, data: { message_id: "om_lb" } }));
       }
+      const batchCreateMatch = url.match(/\/tables\/([^/]+)\/records\/batch_create/);
+      if (batchCreateMatch && (init?.method || "GET") === "POST") {
+        const tableId = batchCreateMatch[1];
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          records: Array<{ fields: Record<string, unknown> }>;
+        };
+        const createdRecs = body.records.map((r) => {
+          const newId = `rec_${recSeq++}`;
+          remoteTables[tableId].push({ record_id: newId, fields: r.fields });
+          if (tableId === "tbl_papers") createdPapers++;
+          return { record_id: newId };
+        });
+        return new Response(JSON.stringify({ code: 0, data: { records: createdRecs } }));
+      }
+      const batchUpdateMatch = url.match(/\/tables\/([^/]+)\/records\/batch_update/);
+      if (batchUpdateMatch && (init?.method || "GET") === "POST") {
+        const tableId = batchUpdateMatch[1];
+        const body = JSON.parse(String(init?.body || "{}")) as {
+          records: Array<{ record_id: string; fields: Record<string, unknown> }>;
+        };
+        for (const rec of body.records) {
+          const item = remoteTables[tableId].find((r) => r.record_id === rec.record_id);
+          if (item) item.fields = { ...item.fields, ...rec.fields };
+          if (tableId === "tbl_papers") updatedPapers++;
+        }
+        return new Response(JSON.stringify({ code: 0, data: { records: body.records } }));
+      }
       const match = url.match(/\/tables\/([^/]+)\/records(?:\/([^/?]+))?/);
       if (match) {
         const [, tableId, recordId] = match;

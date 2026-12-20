@@ -44,9 +44,14 @@ def _parse_arxiv_html(arxiv_id: str, html: str, max_chars: int) -> ExtractedPape
         figures.append(FigureItem(url=abs_url, caption=caption[:300]))
 
     article = soup.find("article") or soup.body or soup
-    sections = article.select("section, .ltx_abstract")
-    if sections:
-        chunks = [_clean_text(s.get_text("\n", strip=True)) for s in sections]
+    abstract_nodes = article.select(".ltx_abstract")
+    # Select only top-level sections so nested subsections are never duplicated 2-3x
+    top_sections = [
+        sec for sec in article.select("section") if sec.find_parent("section") is None
+    ]
+    ordered_nodes = abstract_nodes + top_sections
+    if ordered_nodes:
+        chunks = [_clean_text(s.get_text("\n", strip=True)) for s in ordered_nodes]
         full_text = "\n\n".join(c for c in chunks if c)
     else:
         full_text = _clean_text(article.get_text("\n", strip=True))
@@ -91,6 +96,7 @@ def extract_paper_content(
     arxiv_id: str,
     client: httpx.Client | None = None,
     max_chars: int = 45000,
+    max_retries: int = 2,
 ) -> ExtractedPaper:
     """Extract paper content from arXiv HTML (primary) or PDF via PyMuPDF (fallback)."""
     canonical = normalize_arxiv_id(arxiv_id)
@@ -98,19 +104,28 @@ def extract_paper_content(
     http = client or httpx.Client(timeout=45.0, follow_redirects=True)
     try:
         html_url = f"https://arxiv.org/html/{canonical}"
-        try:
-            resp = http.get(html_url)
-            if resp.status_code == 200 and "<html" in resp.text.lower():
-                parsed = _parse_arxiv_html(canonical, resp.text, max_chars)
-                if len(parsed.full_text) >= 50:
-                    return parsed
-        except Exception:
-            pass
+        for _ in range(max_retries + 1):
+            try:
+                resp = http.get(html_url)
+                if resp.status_code == 200 and "<html" in resp.text.lower():
+                    parsed = _parse_arxiv_html(canonical, resp.text, max_chars)
+                    if len(parsed.full_text) >= 50:
+                        return parsed
+                if resp.status_code == 404:
+                    break
+            except Exception:
+                continue
 
         pdf_url = f"https://arxiv.org/pdf/{canonical}.pdf"
-        pdf_resp = http.get(pdf_url)
-        pdf_resp.raise_for_status()
-        return _extract_pdf_bytes(canonical, pdf_resp.content, max_chars)
+        last_err: Exception | None = None
+        for _ in range(max_retries + 1):
+            try:
+                pdf_resp = http.get(pdf_url)
+                pdf_resp.raise_for_status()
+                return _extract_pdf_bytes(canonical, pdf_resp.content, max_chars)
+            except Exception as err:
+                last_err = err
+        raise RuntimeError(f"Failed to extract PDF for {canonical}: {last_err}")
     finally:
         if own_client:
             http.close()

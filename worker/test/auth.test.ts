@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  decryptFeishuPayload,
   signValue,
   verifyFeishuSignature,
   verifySignedValue,
@@ -27,8 +28,8 @@ describe("Worker foundation, D1 schema, and auth", () => {
     expect(await verifySignedValue(expired, secret)).toBeNull();
   });
 
-  it("verifies Feishu SHA-256 signature and falls back to verification token", async () => {
-    const timestamp = "1700000000";
+  it("verifies Feishu SHA-256 signature (fail-closed), decrypts AES-256-CBC, and supports verification token", async () => {
+    const timestamp = String(Math.floor(Date.now() / 1000));
     const nonce = "abc123";
     const encryptKey = "enc-key-xyz";
     const body = JSON.stringify({ challenge: "hi", token: "verify-tok" });
@@ -46,16 +47,35 @@ describe("Worker foundation, D1 schema, and auth", () => {
     });
     expect(await verifyFeishuSignature(goodHeaders, body, encryptKey, "verify-tok")).toBe(true);
 
-    const badHeaders = new Headers({
-      "X-Lark-Request-Timestamp": timestamp,
+    // Missing signature when encryptKey is set MUST fail closed (no downgrade!)
+    expect(await verifyFeishuSignature(new Headers(), body, encryptKey, "verify-tok")).toBe(false);
+    // Neither secret set MUST fail closed
+    expect(await verifyFeishuSignature(new Headers(), body, undefined, undefined)).toBe(false);
+
+    // Stale timestamp rejected
+    const staleHeaders = new Headers({
+      "X-Lark-Request-Timestamp": "1000000000",
       "X-Lark-Request-Nonce": nonce,
-      "X-Lark-Signature": "deadbeef",
+      "X-Lark-Signature": sig,
     });
-    expect(await verifyFeishuSignature(badHeaders, body, encryptKey, "verify-tok")).toBe(false);
+    expect(await verifyFeishuSignature(staleHeaders, body, encryptKey, "verify-tok")).toBe(false);
 
     // Without encryptKey, falls back to body token match
     expect(await verifyFeishuSignature(new Headers(), body, undefined, "verify-tok")).toBe(true);
     expect(await verifyFeishuSignature(new Headers(), body, undefined, "wrong-tok")).toBe(false);
+
+    // AES-256-CBC roundtrip
+    const keyHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(encryptKey));
+    const aesKey = await crypto.subtle.importKey("raw", keyHash, { name: "AES-CBC" }, false, ["encrypt"]);
+    const iv = new Uint8Array(16).fill(7);
+    const ct = new Uint8Array(
+      await crypto.subtle.encrypt({ name: "AES-CBC", iv }, aesKey, new TextEncoder().encode(body))
+    );
+    const combined = new Uint8Array(iv.length + ct.length);
+    combined.set(iv, 0);
+    combined.set(ct, iv.length);
+    const b64 = btoa(String.fromCharCode(...combined));
+    expect(await decryptFeishuPayload(b64, encryptKey)).toBe(body);
   });
 
   it("creates all 7 D1 tables and enforces Bearer auth on /api/*", async () => {

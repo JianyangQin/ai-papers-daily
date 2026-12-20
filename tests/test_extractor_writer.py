@@ -19,6 +19,10 @@ SAMPLE_ARXIV_HTML = """<!doctype html>
   <section class="ltx_section">
     <h2>1. Introduction</h2>
     <p>Late-bound robotic manipulation requires retrieving relevant past events after an instruction arrives.</p>
+    <section class="ltx_subsection">
+      <h3>1.1 Subproblem</h3>
+      <p>UNIQUE_SUBSECTION_SENTENCE_ONCE.</p>
+    </section>
     <figure class="ltx_figure">
       <img src="fig1.png" alt="overview" />
       <figcaption>Figure 1: Shared history branching into three late-bound instructions.</figcaption>
@@ -56,6 +60,7 @@ def test_extract_paper_content_html_primary() -> None:
     extracted = extract_paper_content("2612.27226v1", client=http)
     assert extracted.source_format == "html"
     assert "Late-bound robotic manipulation" in extracted.full_text
+    assert extracted.full_text.count("UNIQUE_SUBSECTION_SENTENCE_ONCE") == 1
     assert "Toyota Research Institute" in extracted.affiliations
     assert len(extracted.figures) == 4
     assert extracted.figures[0].url == "https://arxiv.org/html/2612.27226/fig1.png"

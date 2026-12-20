@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { signValue } from "../src/auth.js";
 import { createApp } from "../src/index.js";
+import { COOKIE_PURPOSE, STATE_PURPOSE } from "../src/routes/redirect.js";
 import { createTestD1, createTestEnv } from "./helpers/d1.js";
 
 async function seedPaper(db: D1Database, paperId = "20261220_2612.27226", arxivId = "2612.27226") {
@@ -33,11 +34,11 @@ describe("Tracking redirect (/r/:paper_id), Feishu OAuth, and leaderboard stats"
     await seedPaper(db);
     const env = createTestEnv(db);
     const app = createApp();
-    const cookieVal = await signValue("ou_alice", env.COOKIE_SECRET);
+    const cookieVal = await signValue("ou_alice", env.COOKIE_SECRET, 3600, COOKIE_PURPOSE);
 
     const res1 = await app.request(
       "/r/20261220_2612.27226?src=feishu",
-      { headers: { Cookie: `fs_uid=${cookieVal}` } },
+      { headers: { Cookie: `bad=%E0%A4%A; fs_uid=${cookieVal}` } },
       env
     );
     expect(res1.status).toBe(302);
@@ -124,8 +125,22 @@ describe("Tracking redirect (/r/:paper_id), Feishu OAuth, and leaderboard stats"
     const state = await signValue(
       JSON.stringify({ paper_id: "20261220_2612.27226", src: "feishu" }),
       env.COOKIE_SECRET,
-      600
+      600,
+      STATE_PURPOSE
     );
+
+    // Passing OAuth state as fs_uid cookie MUST NOT be accepted as a user cookie
+    const confused = await app.request(
+      "/r/20261220_2612.27226?src=web",
+      { headers: { Cookie: `fs_uid=${state}` } },
+      env
+    );
+    expect(confused.status).toBe(302);
+    const anonRow = await db
+      .prepare("SELECT open_id FROM read_events WHERE paper_id = '20261220_2612.27226'")
+      .first<{ open_id: string }>();
+    expect(anonRow?.open_id).toBe("anonymous");
+    await db.prepare("DELETE FROM read_events").run();
 
     const cb = await app.request(
       `/oauth/callback?error=access_denied&state=${encodeURIComponent(state)}`,

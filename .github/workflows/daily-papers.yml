@@ -23,7 +23,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: daily-papers
+  group: papers-write
   cancel-in-progress: false
 
 jobs:
@@ -60,18 +60,21 @@ jobs:
           FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
           DAILY_TOP_N: ${{ vars.DAILY_TOP_N || '10' }}
           SELECTION_MODE: ${{ vars.SELECTION_MODE || 'auto' }}
+          INPUT_DATE: ${{ github.event.inputs.date }}
+          INPUT_FROM_CANDIDATES: ${{ github.event.inputs.from_candidates }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          ARGS=""
-          if [ -n "${{ github.event.inputs.date }}" ]; then
-            ARGS="$ARGS --date ${{ github.event.inputs.date }}"
+          args=()
+          if [ -n "$INPUT_DATE" ]; then
+            args+=(--date "$INPUT_DATE")
           fi
-          if [ "${{ github.event.inputs.from_candidates }}" = "true" ]; then
-            ARGS="$ARGS --from-candidates"
+          if [ "$INPUT_FROM_CANDIDATES" = "true" ]; then
+            args+=(--from-candidates)
           fi
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            ARGS="$ARGS --dry-run"
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
           fi
-          uv run python -m pipeline.run_daily $ARGS
+          uv run python -m pipeline.run_daily "${args[@]}"
 
       - name: Commit and push generated papers
         if: github.event.inputs.dry_run != 'true'
@@ -84,4 +87,5 @@ jobs:
             exit 0
           fi
           git commit -m "chore(papers): daily AI papers digest $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
           git push origin main

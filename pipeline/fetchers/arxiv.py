@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import re
+import time
 import xml.etree.ElementTree as ET
 import httpx
 
@@ -94,15 +95,21 @@ def fetch_arxiv_papers(
         for idx in range(0, len(categories), 4):
             chunk = categories[idx : idx + 4]
             query = " OR ".join(f"cat:{c}" for c in chunk)
-            resp = http.get(
-                ARXIV_API_URL,
-                params={
-                    "search_query": query,
-                    "sortBy": "submittedDate",
-                    "sortOrder": "descending",
-                    "max_results": max_results_per_interest,
-                },
-            )
+            resp: httpx.Response | None = None
+            for attempt in range(3):
+                resp = http.get(
+                    ARXIV_API_URL,
+                    params={
+                        "search_query": query,
+                        "sortBy": "submittedDate",
+                        "sortOrder": "descending",
+                        "max_results": max_results_per_interest,
+                    },
+                )
+                if resp.status_code not in {429, 503}:
+                    break
+                time.sleep(min(1.5 * (attempt + 1), 5.0))
+            assert resp is not None
             resp.raise_for_status()
             for paper in parse_arxiv_atom(resp.text):
                 dt = _parse_iso_dt(paper.published)

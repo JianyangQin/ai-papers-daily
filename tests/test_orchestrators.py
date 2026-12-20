@@ -8,7 +8,7 @@ from pipeline.config import Settings
 from pipeline.discover_interests import run_discover_interests
 from pipeline.feishu_card import build_daily_card_json, render_wechat_digest
 from pipeline.models import CandidatePaper, ExtractedPaper, Interest, PublishedPaper
-from pipeline.run_daily import run_daily_pipeline
+from pipeline.run_daily import _discover_local_arxiv_ids, run_daily_pipeline
 from pipeline.run_submit import run_submit_pipeline
 
 
@@ -316,3 +316,13 @@ def test_card_and_digest_helpers() -> None:
     assert "https://w.dev/r/20261220_2612.27226?src=feishu" in json.dumps(card)
     digest = render_wechat_digest("2026-12-20", [p], "https://w.dev")
     assert "https://w.dev/r/20261220_2612.27226?src=wechat" in digest
+
+
+def test_discover_local_arxiv_ids_handles_legacy_ids_from_frontmatter(tmp_path: Path) -> None:
+    md_path = tmp_path / "202612" / "20261220_legacy_hep-th_9901001.md"
+    md_path.parent.mkdir(parents=True)
+    md_path.write_text(
+        "---\npaper_id: 20261220_hep-th/9901001\narxiv_id: hep-th/9901001\n---\n\n# Legacy\n",
+        encoding="utf-8",
+    )
+    assert _discover_local_arxiv_ids(tmp_path) == {"hep-th/9901001"}

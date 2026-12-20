@@ -7,6 +7,12 @@ on:
       - "papers/**"
       - "site_builder/**"
       - ".github/workflows/deploy-site.yml"
+  workflow_run:
+    workflows:
+      - "Daily AI Papers Pipeline"
+      - "Submit Single Paper"
+    types:
+      - completed
   workflow_dispatch:
 
 permissions:
@@ -18,11 +24,13 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Install uv

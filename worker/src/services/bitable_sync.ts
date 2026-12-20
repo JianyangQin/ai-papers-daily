@@ -24,6 +24,14 @@ interface BitableListResponse {
   page_token?: string;
 }
 
+interface PendingUpsert {
+  entityId: string;
+  fields: Record<string, unknown>;
+  recordId?: string;
+}
+
+const BATCH_SIZE = 20; // Per spec §9.1: batch 20 records per call to stay under Worker subrequest cap
+
 async function listAllRecords(
   feishu: FeishuClient,
   appToken: string,
@@ -32,7 +40,9 @@ async function listAllRecords(
   const records: BitableRecord[] = [];
   let pageToken = "";
   while (true) {
-    const query = pageToken ? `?page_size=200&page_token=${encodeURIComponent(pageToken)}` : "?page_size=200";
+    const query = pageToken
+      ? `?page_size=200&page_token=${encodeURIComponent(pageToken)}`
+      : "?page_size=200";
     const data = await feishu.bitableRequest<BitableListResponse>(
       `/bitable/v1/apps/${appToken}/tables/${tableId}/records${query}`
     );
@@ -43,68 +53,109 @@ async function listAllRecords(
   return records;
 }
 
-async function upsertRecord(
+async function saveSyncState(
+  db: D1Database,
+  entityType: "paper" | "user_stat" | "interest",
+  entityId: string,
+  recordId: string
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+         bitable_record_id = excluded.bitable_record_id,
+         last_synced_at = excluded.last_synced_at`
+    )
+    .bind(entityType, entityId, recordId, new Date().toISOString())
+    .run();
+}
+
+async function batchUpsertRecords(
   db: D1Database,
   feishu: FeishuClient,
   appToken: string,
   tableId: string,
   entityType: "paper" | "user_stat" | "interest",
-  entityId: string,
-  fields: Record<string, unknown>,
-  existingRecordId?: string
-): Promise<"created" | "updated"> {
-  const now = new Date().toISOString();
-  let recordId = existingRecordId;
-  if (!recordId) {
-    const state = await db
-      .prepare("SELECT bitable_record_id FROM sync_state WHERE entity_type = ? AND entity_id = ?")
-      .bind(entityType, entityId)
-      .first<{ bitable_record_id: string }>();
-    recordId = state?.bitable_record_id;
+  items: PendingUpsert[],
+  counts: SyncCounts
+): Promise<void> {
+  if (items.length === 0) return;
+
+  // Load existing sync_state map for this entityType in 1 query
+  const { results: states } = await db
+    .prepare("SELECT entity_id, bitable_record_id FROM sync_state WHERE entity_type = ?")
+    .bind(entityType)
+    .all<{ entity_id: string; bitable_record_id: string }>();
+  const stateMap = new Map(states.map((s) => [s.entity_id, s.bitable_record_id]));
+
+  const toCreate: PendingUpsert[] = [];
+  const toUpdate: Array<PendingUpsert & { recordId: string }> = [];
+
+  for (const item of items) {
+    const rid = item.recordId || stateMap.get(item.entityId);
+    if (rid) {
+      toUpdate.push({ ...item, recordId: rid });
+    } else {
+      toCreate.push(item);
+    }
   }
 
-  if (recordId) {
-    await feishu.bitableRequest(
-      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/${recordId}`,
+  // Batch update in chunks of BATCH_SIZE; if a remote row was manually deleted (404/invalid), recreate it
+  for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
+    const chunk = toUpdate.slice(i, i + BATCH_SIZE);
+    try {
+      await feishu.bitableRequest(
+        `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_update`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            records: chunk.map((c) => ({ record_id: c.recordId, fields: c.fields })),
+          }),
+        }
+      );
+      for (const c of chunk) {
+        await saveSyncState(db, entityType, c.entityId, c.recordId);
+        counts.updated++;
+      }
+    } catch {
+      // Fallback: check/recreate records whose remote record_id may have been deleted manually
+      for (const c of chunk) {
+        try {
+          await feishu.bitableRequest(
+            `/bitable/v1/apps/${appToken}/tables/${tableId}/records/${c.recordId}`,
+            { method: "PUT", body: JSON.stringify({ fields: c.fields }) }
+          );
+          await saveSyncState(db, entityType, c.entityId, c.recordId);
+          counts.updated++;
+        } catch {
+          toCreate.push({ entityId: c.entityId, fields: c.fields });
+        }
+      }
+    }
+  }
+
+  // Batch create in chunks of BATCH_SIZE
+  for (let i = 0; i < toCreate.length; i += BATCH_SIZE) {
+    const chunk = toCreate.slice(i, i + BATCH_SIZE);
+    const resp = await feishu.bitableRequest<{ records?: Array<{ record_id?: string }> }>(
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_create`,
       {
-        method: "PUT",
-        body: JSON.stringify({ fields }),
+        method: "POST",
+        body: JSON.stringify({
+          records: chunk.map((c) => ({ fields: c.fields })),
+        }),
       }
     );
-    await db
-      .prepare(
-        `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(entity_type, entity_id) DO UPDATE SET
-           bitable_record_id = excluded.bitable_record_id,
-           last_synced_at = excluded.last_synced_at`
-      )
-      .bind(entityType, entityId, recordId, now)
-      .run();
-    return "updated";
-  }
-
-  const created = await feishu.bitableRequest<{ record?: { record_id?: string } }>(
-    `/bitable/v1/apps/${appToken}/tables/${tableId}/records`,
-    {
-      method: "POST",
-      body: JSON.stringify({ fields }),
+    const createdRecs = resp.records ?? [];
+    for (let j = 0; j < chunk.length; j++) {
+      const rid = createdRecs[j]?.record_id;
+      if (rid) {
+        await saveSyncState(db, entityType, chunk[j].entityId, rid);
+      }
+      counts.created++;
     }
-  );
-  const newRecordId = created.record?.record_id ?? "";
-  if (newRecordId) {
-    await db
-      .prepare(
-        `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(entity_type, entity_id) DO UPDATE SET
-           bitable_record_id = excluded.bitable_record_id,
-           last_synced_at = excluded.last_synced_at`
-      )
-      .bind(entityType, entityId, newRecordId, now)
-      .run();
   }
-  return "created";
 }
 
 function splitCsvField(value: unknown): string[] {
@@ -136,34 +187,44 @@ export async function syncBitableAll(
   const appToken = env.FEISHU_BITABLE_APP_TOKEN;
   if (!appToken) return result;
 
-  // 1. Sync 《每日论文库》 (D1 -> Bitable)
+  // 1. Sync 《每日论文库》 (D1 -> Bitable in batches of 20, paginated across all papers)
   if (env.BITABLE_PAPERS_TABLE_ID) {
-    const papers = await queryPapersWithStats(db, { limit: 200, offset: 0 });
-    for (const p of papers) {
-      const action = await upsertRecord(
-        db,
-        feishu,
-        appToken,
-        env.BITABLE_PAPERS_TABLE_ID,
-        "paper",
-        p.paper_id,
-        {
-          paper_id: p.paper_id,
-          发布日期: p.published_date,
-          研究方向: p.topic,
-          中文标题: p.title_zh,
-          来源: p.source_type === "manual" ? "人工提交" : "自动精选",
-          阅读链接: p.site_url,
-          浏览人数: p.open_users,
-          精读人数: p.finish_users,
-          推荐数: p.upvotes,
-        }
-      );
-      result.papers[action]++;
+    const paperItems: PendingUpsert[] = [];
+    let offset = 0;
+    while (true) {
+      const page = await queryPapersWithStats(db, { limit: 200, offset });
+      if (page.length === 0) break;
+      for (const p of page) {
+        paperItems.push({
+          entityId: p.paper_id,
+          fields: {
+            paper_id: p.paper_id,
+            发布日期: p.published_date,
+            研究方向: p.topic,
+            中文标题: p.title_zh,
+            来源: p.source_type === "manual" ? "人工提交" : "自动精选",
+            阅读链接: p.site_url,
+            浏览人数: p.open_users,
+            精读人数: p.finish_users,
+            推荐数: p.upvotes,
+          },
+        });
+      }
+      if (page.length < 200) break;
+      offset += 200;
     }
+    await batchUpsertRecords(
+      db,
+      feishu,
+      appToken,
+      env.BITABLE_PAPERS_TABLE_ID,
+      "paper",
+      paperItems,
+      result.papers
+    );
   }
 
-  // 2. Sync 《成员阅读榜》 (D1 -> Bitable)
+  // 2. Sync 《成员阅读榜》 (D1 -> Bitable in batches of 20)
   if (env.BITABLE_USERS_TABLE_ID) {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -194,6 +255,7 @@ export async function syncBitableAll(
         last_active_at: string;
       }>();
 
+    const userItems: PendingUpsert[] = [];
     for (const u of userRows) {
       const fav = await db
         .prepare(
@@ -205,14 +267,9 @@ export async function syncBitableAll(
         .bind(u.open_id)
         .first<{ topic: string }>();
 
-      const action = await upsertRecord(
-        db,
-        feishu,
-        appToken,
-        env.BITABLE_USERS_TABLE_ID,
-        "user_stat",
-        u.open_id,
-        {
+      userItems.push({
+        entityId: u.open_id,
+        fields: {
           open_id: u.open_id,
           成员姓名: u.name,
           本周浏览: Number(u.week_open ?? 0),
@@ -221,10 +278,19 @@ export async function syncBitableAll(
           历史累计: Number(u.total_open ?? 0),
           最近阅读时间: u.last_active_at,
           最常看方向: fav?.topic ?? "暂无",
-        }
-      );
-      result.users[action]++;
+        },
+      });
     }
+
+    await batchUpsertRecords(
+      db,
+      feishu,
+      appToken,
+      env.BITABLE_USERS_TABLE_ID,
+      "user_stat",
+      userItems,
+      result.users
+    );
   }
 
   // 3. Bidirectional sync 《关注方向配置》 (D1 <-> Bitable by updated_at)
@@ -235,6 +301,7 @@ export async function syncBitableAll(
       .all<InterestRow>();
     const localMap = new Map(localRows.map((r) => [r.id, r]));
     const remoteById = new Map<string, BitableRecord>();
+    const interestWrites: PendingUpsert[] = [];
 
     for (const rec of remoteRecords) {
       const name = String(rec.fields["名称"] ?? "").trim();
@@ -244,8 +311,6 @@ export async function syncBitableAll(
       if (missingRemoteId) {
         id = slugifyInterestId(name);
       }
-
-      remoteById.set(id, rec);
 
       const remoteUpdated = normalizeRemoteTimestamp(rec.fields["更新时间"]);
       const local = localMap.get(id);
@@ -263,9 +328,16 @@ export async function syncBitableAll(
       const keywords = splitCsvField(rec.fields["关键词"]);
       const weight = Number(rec.fields["权重"] ?? 1.0) || 1.0;
 
+      const effectiveUpdated =
+        Date.parse(remoteUpdated) > 0 ? remoteUpdated : new Date().toISOString();
+
+      // Update remote record reference with normalized timestamp so push loop won't double-PUT
+      remoteById.set(id, {
+        record_id: rec.record_id,
+        fields: { ...rec.fields, id, 更新时间: effectiveUpdated },
+      });
+
       if (!local || Date.parse(remoteUpdated) > Date.parse(local.updated_at)) {
-        const effectiveUpdated =
-          Date.parse(remoteUpdated) > 0 ? remoteUpdated : new Date().toISOString();
         await db
           .prepare(
             `INSERT INTO interests (id, name, categories_json, keywords_json, weight, status, source, updated_at)
@@ -292,51 +364,33 @@ export async function syncBitableAll(
           .run();
         result.interests.pulled++;
 
-        // Always record sync_state mapping; if remote row lacked id, write id back to Bitable
         if (missingRemoteId) {
-          await upsertRecord(
-            db,
-            feishu,
-            appToken,
-            env.BITABLE_INTERESTS_TABLE_ID,
-            "interest",
-            id,
-            { id, 更新时间: effectiveUpdated },
-            rec.record_id
-          );
-          result.interests.updated++;
+          interestWrites.push({
+            entityId: id,
+            recordId: rec.record_id,
+            fields: { id, 更新时间: effectiveUpdated },
+          });
         } else {
-          await db
-            .prepare(
-              `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
-               VALUES ('interest', ?, ?, ?)
-               ON CONFLICT(entity_type, entity_id) DO UPDATE SET
-                 bitable_record_id = excluded.bitable_record_id,
-                 last_synced_at = excluded.last_synced_at`
-            )
-            .bind(id, rec.record_id, new Date().toISOString())
-            .run();
+          await saveSyncState(db, "interest", id, rec.record_id);
         }
       }
     }
 
-    // Push D1 interests that are missing remotely or newer locally
     const { results: refreshedLocal } = await db
       .prepare("SELECT * FROM interests")
       .all<InterestRow>();
+    const alreadyQueued = new Set(interestWrites.map((w) => w.entityId));
+
     for (const row of refreshedLocal) {
+      if (alreadyQueued.has(row.id)) continue;
       const dto = serializeInterest(row);
       const remote = remoteById.get(dto.id);
       const remoteUpdated = remote ? normalizeRemoteTimestamp(remote.fields["更新时间"]) : "";
       if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated)) {
-        const action = await upsertRecord(
-          db,
-          feishu,
-          appToken,
-          env.BITABLE_INTERESTS_TABLE_ID,
-          "interest",
-          dto.id,
-          {
+        interestWrites.push({
+          entityId: dto.id,
+          recordId: remote?.record_id,
+          fields: {
             id: dto.id,
             名称: dto.name,
             arXiv分类: dto.categories.join(","),
@@ -346,11 +400,19 @@ export async function syncBitableAll(
             来源: dto.source,
             更新时间: dto.updated_at,
           },
-          remote?.record_id
-        );
-        result.interests[action]++;
+        });
       }
     }
+
+    await batchUpsertRecords(
+      db,
+      feishu,
+      appToken,
+      env.BITABLE_INTERESTS_TABLE_ID,
+      "interest",
+      interestWrites,
+      result.interests
+    );
   }
 
   return result;

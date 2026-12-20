@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { verifyFeishuSignature } from "../auth.js";
+import { parseFeishuBody, verifyFeishuSignature } from "../auth.js";
 import { buildDailyCard, buildSinglePaperCard } from "../services/card_builder.js";
+import { FeishuClient } from "../services/feishu_api.js";
 import { buildWeeklyLeaderboardCard, getLeaderboard } from "../services/leaderboard.js";
-import { type Env, type InterestRow, serializeInterest } from "../types.js";
-import { queryPapersWithStats } from "./papers.js";
+import { type AppOptions, type Env, type InterestRow, serializeInterest } from "../types.js";
+import { queryPaperByIdWithStats, queryPapersWithStats } from "./papers.js";
 
 async function toggleReadEvent(
   db: D1Database,
@@ -11,22 +12,22 @@ async function toggleReadEvent(
   openId: string,
   eventType: "finish" | "upvote"
 ): Promise<boolean> {
-  const existing = await db
+  // Atomic delete first: avoids SELECT+INSERT race condition on rapid double clicks
+  const del = await db
     .prepare(
-      "SELECT id FROM read_events WHERE paper_id = ? AND open_id = ? AND event_type = ?"
+      "DELETE FROM read_events WHERE paper_id = ? AND open_id = ? AND event_type = ?"
     )
     .bind(paperId, openId, eventType)
-    .first<{ id: number }>();
+    .run();
 
-  if (existing) {
-    await db.prepare("DELETE FROM read_events WHERE id = ?").bind(existing.id).run();
+  if (Number(del.meta.changes ?? 0) > 0) {
     return false;
   }
 
   const now = new Date().toISOString();
   await db
     .prepare(
-      `INSERT INTO read_events (paper_id, open_id, event_type, source, hit_count, first_at, last_at)
+      `INSERT OR IGNORE INTO read_events (paper_id, open_id, event_type, source, hit_count, first_at, last_at)
        VALUES (?, ?, ?, 'feishu', 1, ?, ?)`
     )
     .bind(paperId, openId, eventType, now, now)
@@ -34,8 +35,9 @@ async function toggleReadEvent(
   return true;
 }
 
-export function createFeishuCardRouter(): Hono<{ Bindings: Env }> {
+export function createFeishuCardRouter(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   const router = new Hono<{ Bindings: Env }>();
+  const fetchImpl = options.fetchImpl ?? fetch;
 
   router.post("/", async (c) => {
     const rawBody = await c.req.text();
@@ -49,17 +51,22 @@ export function createFeishuCardRouter(): Hono<{ Bindings: Env }> {
       return c.json({ error: "Invalid Feishu signature" }, 401);
     }
 
-    const body = JSON.parse(rawBody) as {
+    let body: {
       type?: string;
       challenge?: string;
       event?: {
         operator?: { open_id?: string };
         action?: { value?: Record<string, string> };
+        context?: { open_chat_id?: string };
       };
-      // Legacy v1 card callback fields
       open_id?: string;
       action?: { value?: Record<string, string> };
     };
+    try {
+      body = (await parseFeishuBody(rawBody, c.env.FEISHU_ENCRYPT_KEY)) as typeof body;
+    } catch {
+      return c.json({ error: "Invalid encrypted payload" }, 400);
+    }
 
     if (body.type === "url_verification" && body.challenge) {
       return c.json({ challenge: body.challenge });
@@ -87,7 +94,11 @@ export function createFeishuCardRouter(): Hono<{ Bindings: Env }> {
 
       let updatedCard: Record<string, unknown> | undefined;
       if (value.card_mode === "daily" && value.batch_date) {
-        const papers = await queryPapersWithStats(c.env.DB, { date: value.batch_date, limit: 20 });
+        const papers = await queryPapersWithStats(c.env.DB, {
+          date: value.batch_date,
+          source_type: "auto",
+          limit: 20,
+        });
         updatedCard = buildDailyCard(
           value.batch_date,
           papers,
@@ -95,8 +106,7 @@ export function createFeishuCardRouter(): Hono<{ Bindings: Env }> {
           c.env.SITE_BASE_URL
         );
       } else if (value.card_mode === "single") {
-        const papers = await queryPapersWithStats(c.env.DB, { limit: 200 });
-        const paper = papers.find((p) => p.paper_id === paperId);
+        const paper = await queryPaperByIdWithStats(c.env.DB, paperId);
         if (paper) {
           updatedCard = buildSinglePaperCard(paper, c.env.WORKER_BASE_URL, c.env.SITE_BASE_URL);
         }
@@ -139,6 +149,7 @@ export function createFeishuCardRouter(): Hono<{ Bindings: Env }> {
     }
 
     if (actionType === "show_leaderboard") {
+      // Never overwrite the shared Daily Top 10 card; send leaderboard as a separate card message + toast
       const lb = await getLeaderboard(c.env.DB, "week");
       const { results: suggestedRows } = await c.env.DB.prepare(
         "SELECT * FROM interests WHERE status = 'suggested'"
@@ -148,9 +159,21 @@ export function createFeishuCardRouter(): Hono<{ Bindings: Env }> {
         suggestedRows.map(serializeInterest),
         c.env.SITE_BASE_URL
       );
+      const targetChat = body.event?.context?.open_chat_id || c.env.FEISHU_CHAT_ID;
+      if (targetChat && c.env.FEISHU_APP_ID && c.env.FEISHU_APP_SECRET) {
+        const feishu = new FeishuClient(c.env, fetchImpl);
+        const sendTask = feishu.sendCardMessage(targetChat, card).catch(() => {});
+        try {
+          c.executionCtx.waitUntil(sendTask);
+        } catch {
+          await sendTask;
+        }
+      }
+      const topSummary = lb.users.length
+        ? `本周榜首：${lb.users[0].name}（浏览 ${lb.users[0].open_papers} / 精读 ${lb.users[0].finish_papers}），完整榜单已发送至群聊`
+        : "本周暂无阅读记录，完整榜单已发送至群聊";
       return c.json({
-        toast: { type: "info", content: "已刷新本周阅读榜" },
-        card: { type: "raw", data: card },
+        toast: { type: "info", content: topSummary },
       });
     }
 

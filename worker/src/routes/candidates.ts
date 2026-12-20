@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { triggerGithubWorkflow } from "../services/github_dispatch.js";
 import { type AppOptions, type CandidateRow, type Env, normalizeArxivId } from "../types.js";
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 function serializeCandidate(row: CandidateRow) {
   return {
     id: row.id,
@@ -26,6 +28,9 @@ export function createCandidatesRouter(options: AppOptions = {}): Hono<{ Binding
 
   router.get("/", async (c) => {
     const batchDate = c.req.query("date");
+    if (batchDate && !DATE_RE.test(batchDate)) {
+      return c.json({ error: "Field 'date' must match YYYY-MM-DD" }, 400);
+    }
     const stmt = batchDate
       ? c.env.DB.prepare(
           "SELECT * FROM candidates WHERE batch_date = ? ORDER BY score DESC, id ASC"
@@ -53,15 +58,23 @@ export function createCandidatesRouter(options: AppOptions = {}): Hono<{ Binding
       }>;
     };
 
-    if (!body.batch_date || !Array.isArray(body.candidates)) {
-      return c.json({ error: "Fields 'batch_date' and 'candidates' are required" }, 400);
+    if (!body.batch_date || !DATE_RE.test(body.batch_date) || !Array.isArray(body.candidates)) {
+      return c.json(
+        { error: "Valid 'batch_date' (YYYY-MM-DD) and 'candidates' array are required" },
+        400
+      );
     }
 
     const now = new Date().toISOString();
     let upserted = 0;
 
     for (const item of body.candidates) {
-      const arxivId = normalizeArxivId(item.arxiv_id);
+      let arxivId: string;
+      try {
+        arxivId = normalizeArxivId(item.arxiv_id);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
       await c.env.DB.prepare(
         `INSERT INTO candidates (
            batch_date, arxiv_id, title, authors_json, abstract,
@@ -105,8 +118,8 @@ export function createCandidatesRouter(options: AppOptions = {}): Hono<{ Binding
       trigger_now?: boolean;
     };
 
-    if (!body.batch_date) {
-      return c.json({ error: "Field 'batch_date' is required" }, 400);
+    if (!body.batch_date || !DATE_RE.test(body.batch_date)) {
+      return c.json({ error: "Field 'batch_date' must match YYYY-MM-DD" }, 400);
     }
 
     const operator = body.operator || "api";
@@ -114,7 +127,12 @@ export function createCandidatesRouter(options: AppOptions = {}): Hono<{ Binding
     let rejected = 0;
 
     for (const raw of body.select_arxiv_ids ?? []) {
-      const arxivId = normalizeArxivId(raw);
+      let arxivId: string;
+      try {
+        arxivId = normalizeArxivId(raw);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
       const res = await c.env.DB.prepare(
         "UPDATE candidates SET status = 'selected', selected_by = ? WHERE batch_date = ? AND arxiv_id = ?"
       )
@@ -124,7 +142,12 @@ export function createCandidatesRouter(options: AppOptions = {}): Hono<{ Binding
     }
 
     for (const raw of body.reject_arxiv_ids ?? []) {
-      const arxivId = normalizeArxivId(raw);
+      let arxivId: string;
+      try {
+        arxivId = normalizeArxivId(raw);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
       const res = await c.env.DB.prepare(
         "UPDATE candidates SET status = 'rejected', selected_by = ? WHERE batch_date = ? AND arxiv_id = ?"
       )
