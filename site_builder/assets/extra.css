@@ -1,0 +1,17 @@
+.md-typeset blockquote {
+  border-left-width: 0.25rem;
+  background-color: var(--md-code-bg-color);
+  padding: 0.75rem 1rem;
+  border-radius: 0.3rem;
+}
+
+.md-typeset img {
+  display: block;
+  margin: 1rem auto;
+  border-radius: 0.35rem;
+  max-height: 540px;
+}
+
+.md-typeset table:not([class]) {
+  font-size: 0.85rem;
+}
