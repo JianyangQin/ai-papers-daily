@@ -1,19 +1,29 @@
 import { Hono } from "hono";
 import { requireBearerAuth } from "./auth.js";
 import { createCandidatesRouter } from "./routes/candidates.js";
+import { createFeishuCardRouter } from "./routes/feishu_card.js";
+import { createFeishuEventRouter } from "./routes/feishu_event.js";
 import { createInterestsRouter } from "./routes/interests.js";
 import { createPapersRouter } from "./routes/papers.js";
 import { createRedirectRouter } from "./routes/redirect.js";
 import { createStatsRouter } from "./routes/stats.js";
-import type { AppOptions, Env } from "./types.js";
+import { syncBitableAll } from "./services/bitable_sync.js";
+import { FeishuClient } from "./services/feishu_api.js";
+import { buildWeeklyLeaderboardCard, getLeaderboard } from "./services/leaderboard.js";
+import { type AppOptions, type Env, type InterestRow, serializeInterest } from "./types.js";
 
 export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
+  const fetchImpl = options.fetchImpl ?? fetch;
 
   app.get("/health", (c) => c.json({ ok: true }));
 
   // Public tracking redirect & Feishu OAuth callback
   app.route("/", createRedirectRouter(options));
+
+  // Feishu interactive card & event callbacks
+  app.route("/feishu/card", createFeishuCardRouter());
+  app.route("/feishu/event", createFeishuEventRouter(options));
 
   // Bearer-protected REST APIs
   app.use("/api/*", requireBearerAuth);
@@ -22,12 +32,47 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   app.route("/api/candidates", createCandidatesRouter(options));
   app.route("/api/papers", createPapersRouter(options));
   app.route("/api/stats", createStatsRouter());
+  app.post("/api/sync/bitable", async (c) => {
+    const feishu = new FeishuClient(c.env, fetchImpl);
+    const counts = await syncBitableAll(c.env.DB, c.env, feishu);
+    return c.json(counts);
+  });
 
   return app;
+}
+
+export async function handleScheduled(
+  cron: string,
+  env: Env,
+  fetchImpl: typeof fetch = fetch
+): Promise<void> {
+  const feishu = new FeishuClient(env, fetchImpl);
+
+  if (cron === "0 10 * * 5") {
+    const lb = await getLeaderboard(env.DB, "week");
+    const { results: suggestedRows } = await env.DB.prepare(
+      "SELECT * FROM interests WHERE status = 'suggested'"
+    ).all<InterestRow>();
+    const card = buildWeeklyLeaderboardCard(
+      lb,
+      suggestedRows.map(serializeInterest),
+      env.SITE_BASE_URL
+    );
+    if (env.FEISHU_CHAT_ID) {
+      await feishu.sendCardMessage(env.FEISHU_CHAT_ID, card);
+    }
+    return;
+  }
+
+  // Default daily cron ("0 14 * * *"): sync 3 Feishu Bitable tables
+  await syncBitableAll(env.DB, env, feishu);
 }
 
 const defaultApp = createApp();
 
 export default {
   fetch: defaultApp.fetch,
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(handleScheduled(controller.cron, env));
+  },
 };
