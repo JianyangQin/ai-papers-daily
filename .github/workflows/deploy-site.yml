@@ -1,0 +1,57 @@
+name: Build & Deploy MkDocs Site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "papers/**"
+      - "site_builder/**"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Generate docs/ and mkdocs.yml
+        env:
+          SITE_BASE_URL: ${{ secrets.SITE_BASE_URL }}
+          SITE_NAME: ${{ vars.SITE_NAME || 'AI Papers Daily' }}
+        run: uv run python -m site_builder.build_mkdocs
+
+      - name: Build static site
+        run: uv run mkdocs build --clean
+
+      - name: Trim search index for Cloudflare Pages (25 MiB limit)
+        run: uv run python -m site_builder.trim_search_index
+
+      - name: Deploy to gh-pages branch
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: uv run ghp-import -n -p -f -m "Deploy MkDocs site" site

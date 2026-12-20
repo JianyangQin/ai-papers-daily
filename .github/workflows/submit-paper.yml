@@ -1,0 +1,77 @@
+name: Submit Single Paper
+
+on:
+  workflow_dispatch:
+    inputs:
+      arxiv_id:
+        description: "arXiv ID or URL"
+        required: true
+      topic:
+        description: "Optional topic label"
+        required: false
+        default: ""
+      submitted_by:
+        description: "Submitter open_id or label"
+        required: false
+        default: "api"
+      push_feishu:
+        description: "Push single-paper card to Feishu group"
+        required: false
+        default: "true"
+
+permissions:
+  contents: write
+
+jobs:
+  submit-paper:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Analyze and publish submitted paper
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+          WRITER_MODEL: ${{ secrets.WRITER_MODEL }}
+          WORKER_BASE_URL: ${{ secrets.WORKER_BASE_URL }}
+          WORKER_API_TOKEN: ${{ secrets.WORKER_API_TOKEN }}
+          SITE_BASE_URL: ${{ secrets.SITE_BASE_URL }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+        run: |
+          NO_PUSH_FLAG=""
+          if [ "${{ github.event.inputs.push_feishu }}" = "false" ]; then
+            NO_PUSH_FLAG="--no-push"
+          fi
+          uv run python -m pipeline.run_submit \
+            --arxiv "${{ github.event.inputs.arxiv_id }}" \
+            --topic "${{ github.event.inputs.topic }}" \
+            --submitted-by "${{ github.event.inputs.submitted_by }}" \
+            $NO_PUSH_FLAG
+
+      - name: Commit and push paper
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add papers/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(papers): add submitted paper ${{ github.event.inputs.arxiv_id }}"
+          git push origin main

@@ -1,0 +1,35 @@
+name: Weekly Interest Discovery
+
+on:
+  schedule:
+    # Friday 08:00 UTC = Friday 16:00 CST (2 hours before weekly leaderboard cron)
+    - cron: "0 8 * * 5"
+  workflow_dispatch:
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Discover emerging research interests
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+          FAST_MODEL: ${{ secrets.FAST_MODEL }}
+          WORKER_BASE_URL: ${{ secrets.WORKER_BASE_URL }}
+          WORKER_API_TOKEN: ${{ secrets.WORKER_API_TOKEN }}
+          AUTO_ACTIVATE_INTERESTS: ${{ vars.AUTO_ACTIVATE_INTERESTS || 'false' }}
+        run: uv run python -m pipeline.discover_interests
