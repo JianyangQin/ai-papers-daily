@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import lru_cache
 import json
 import math
 import re
@@ -48,10 +49,16 @@ def merge_and_dedup(
     return list(merged.values())
 
 
+@lru_cache(maxsize=8192)
 def _norm_person(name: str) -> str:
     decomposed = unicodedata.normalize("NFKD", name)
     ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return " ".join(re.findall(r"[a-z0-9]+", ascii_only.lower()))
+
+
+@lru_cache(maxsize=1024)
+def _compile_org_pattern(term: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])", re.IGNORECASE)
 
 
 def match_watchlist(
@@ -76,8 +83,9 @@ def match_watchlist(
             continue
         names = [entity.name, *entity.aliases]
         if entity.kind == "author":
-            target_norms = {_norm_person(n) for n in names if n.strip()}
-            if paper_author_norms & target_norms:
+            if paper_author_norms and any(
+                _norm_person(n) in paper_author_norms for n in names if n.strip()
+            ):
                 label = entity.display_name or entity.name
                 if label not in matched_authors:
                     matched_authors.append(label)
@@ -87,11 +95,7 @@ def match_watchlist(
                 cleaned = alias.strip()
                 if not cleaned:
                     continue
-                pattern = re.compile(
-                    rf"(?<![A-Za-z0-9]){re.escape(cleaned)}(?![A-Za-z0-9])",
-                    re.IGNORECASE,
-                )
-                if pattern.search(haystack):
+                if _compile_org_pattern(cleaned).search(haystack):
                     label = entity.display_name or entity.name
                     if label not in matched_orgs:
                         matched_orgs.append(label)

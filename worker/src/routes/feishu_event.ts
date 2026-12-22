@@ -174,34 +174,103 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
         return;
       }
 
-      if (cmd === "/authors" || cmd === "/watchlist") {
+      if (
+        cmd === "/authors" ||
+        cmd === "/watchlist" ||
+        cmd.startsWith("/authors ") ||
+        cmd.startsWith("/watchlist ")
+      ) {
+        const filterQuery = cmd.includes(" ") ? cmd.slice(cmd.indexOf(" ") + 1).trim() : "";
         const { results } = await c.env.DB.prepare(
           "SELECT * FROM tracked_entities WHERE status = 'active' ORDER BY kind ASC, boost DESC, name ASC"
         ).all<TrackedEntityRow>();
         const items = results.map(serializeTrackedEntity);
         const authors = items.filter((i) => i.kind === "author");
         const orgs = items.filter((i) => i.kind === "affiliation");
-        const sections: string[] = [];
-        if (authors.length) {
-          sections.push(
-            `🌟 关注学者 (${authors.length} 位)：\n` +
-              authors
-                .map((a) => {
-                  const tag = a.topics.length ? ` · 领域: ${a.topics.join("/")}` : "";
-                  return `• ${a.display_name} (${a.name})${tag}`;
-                })
-                .join("\n")
+
+        if (filterQuery) {
+          const needle = filterQuery.toLowerCase();
+          const matchedAuthors = authors.filter(
+            (a) =>
+              a.name.toLowerCase().includes(needle) ||
+              a.display_name.toLowerCase().includes(needle) ||
+              a.affiliation.toLowerCase().includes(needle) ||
+              a.topics.some((t) => t.toLowerCase().includes(needle))
           );
+          const matchedOrgs = orgs.filter(
+            (o) =>
+              o.name.toLowerCase().includes(needle) ||
+              o.display_name.toLowerCase().includes(needle) ||
+              o.topics.some((t) => t.toLowerCase().includes(needle))
+          );
+          const sections: string[] = [];
+          if (matchedAuthors.length) {
+            const shown = matchedAuthors.slice(0, 50);
+            const overflow =
+              matchedAuthors.length > shown.length
+                ? `\n… 另有 ${matchedAuthors.length - shown.length} 位，可在飞书多维表格「按领域展开」视图查看`
+                : "";
+            sections.push(
+              `🌟 匹配「${filterQuery}」的关注学者 (${matchedAuthors.length} 位)：\n` +
+                shown.map((a) => `• ${a.display_name} (${a.name})`).join("\n") +
+                overflow
+            );
+          }
+          if (matchedOrgs.length) {
+            sections.push(
+              `🏛️ 匹配「${filterQuery}」的关注机构 (${matchedOrgs.length} 家)：\n` +
+                matchedOrgs.map((o) => `• ${o.display_name} (${o.name})`).join("\n")
+            );
+          }
+          await feishu.replyMessage(
+            messageId,
+            { text: sections.length ? sections.join("\n\n") : `未找到与「${filterQuery}」相关的关注学者或机构。` },
+            "text"
+          );
+          return;
         }
-        if (orgs.length) {
+
+        const sections: string[] = [];
+        if (items.length <= 25) {
+          if (authors.length) {
+            sections.push(
+              `🌟 关注学者 (${authors.length} 位)：\n` +
+                authors
+                  .map((a) => {
+                    const tag = a.topics.length ? ` · 领域: ${a.topics.join("/")}` : "";
+                    return `• ${a.display_name} (${a.name})${tag}`;
+                  })
+                  .join("\n")
+            );
+          }
+          if (orgs.length) {
+            sections.push(
+              `🏛️ 关注机构/实验室 (${orgs.length} 家)：\n` +
+                orgs
+                  .map((o) => {
+                    const tag = o.topics.length ? ` · 领域: ${o.topics.join("/")}` : "";
+                    return `• ${o.display_name} (${o.name})${tag}`;
+                  })
+                  .join("\n")
+            );
+          }
+        } else {
+          const topicCounts = new Map<string, number>();
+          for (const a of authors) {
+            for (const t of a.topics) {
+              topicCounts.set(t, (topicCounts.get(t) ?? 0) + 1);
+            }
+          }
+          const summaryLines = Array.from(topicCounts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .map(([topic, count]) => `• ${topic}：${count} 位学者`);
           sections.push(
-            `🏛️ 关注机构/实验室 (${orgs.length} 家)：\n` +
-              orgs
-                .map((o) => {
-                  const tag = o.topics.length ? ` · 领域: ${o.topics.join("/")}` : "";
-                  return `• ${o.display_name} (${o.name})${tag}`;
-                })
-                .join("\n")
+            `🌟 关注学者共 ${authors.length} 位 · 🏛️ 关注机构共 ${orgs.length} 家\n\n` +
+              `各领域覆盖学者数：\n${summaryLines.join("\n")}\n\n` +
+              `💡 查看具体领域名单：/authors <领域关键词>（如 /authors Agent 安全）` +
+              (c.env.FEISHU_BITABLE_APP_TOKEN
+                ? `\n📊 完整名单请见飞书多维表格：https://qcnvww7sz0ni.feishu.cn/base/${c.env.FEISHU_BITABLE_APP_TOKEN}`
+                : "")
           );
         }
         await feishu.replyMessage(
@@ -367,7 +436,7 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
       await feishu.replyMessage(
         messageId,
         {
-          text: "可用指令：\n• /add <arxiv链接或ID>\n• /topics\n• /topic add <名称> | <关键词> [| cs.AI]\n• /authors（查看关注学者与机构）\n• /author add <英文署名> | <中文名(机构)> [| 别名]\n• /author rm <英文署名或ID>\n• /org add <机构英文名> | <中文名> [| 别名]\n• /rank\n• /me",
+          text: "可用指令：\n• /add <arxiv链接或ID>\n• /topics\n• /topic add <名称> | <关键词> [| cs.AI]\n• /authors [领域关键词]（查看关注学者与机构）\n• /author add <英文署名> | <中文名(机构)> [| 所属领域1,所属领域2]\n• /author rm <英文署名或ID>\n• /org add <机构英文名> | <中文名> [| 所属领域1,所属领域2]\n• /rank\n• /me",
         },
         "text"
       );

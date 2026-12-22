@@ -32,7 +32,8 @@ interface PendingUpsert {
   recordId?: string;
 }
 
-const BATCH_SIZE = 20; // Per spec §9.1: batch 20 records per call to stay under Worker subrequest cap
+const BATCH_SIZE = 100; // Feishu Bitable supports up to 500/call; 100 keeps subrequests low & payloads lean
+const MAX_LINKED_RECORDS = 500; // Feishu DuplexLink per-cell safety cap
 
 async function listAllRecords(
   feishu: FeishuClient,
@@ -43,8 +44,8 @@ async function listAllRecords(
   let pageToken = "";
   while (true) {
     const query = pageToken
-      ? `?page_size=200&page_token=${encodeURIComponent(pageToken)}`
-      : "?page_size=200";
+      ? `?page_size=500&page_token=${encodeURIComponent(pageToken)}`
+      : "?page_size=500";
     const data = await feishu.bitableRequest<BitableListResponse>(
       `/bitable/v1/apps/${appToken}/tables/${tableId}/records${query}`
     );
@@ -71,6 +72,29 @@ async function saveSyncState(
     )
     .bind(entityType, entityId, recordId, new Date().toISOString())
     .run();
+}
+
+async function saveSyncStatesBatch(
+  db: D1Database,
+  entityType: "paper" | "user_stat" | "interest" | "watchlist",
+  entries: Array<{ entityId: string; recordId: string }>
+): Promise<void> {
+  if (entries.length === 0) return;
+  const now = new Date().toISOString();
+  const stmts = entries.map((e) =>
+    db
+      .prepare(
+        `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+           bitable_record_id = excluded.bitable_record_id,
+           last_synced_at = excluded.last_synced_at`
+      )
+      .bind(entityType, e.entityId, e.recordId, now)
+  );
+  for (let i = 0; i < stmts.length; i += 100) {
+    await db.batch(stmts.slice(i, i + 100));
+  }
 }
 
 async function batchUpsertRecords(
@@ -116,10 +140,12 @@ async function batchUpsertRecords(
           }),
         }
       );
-      for (const c of chunk) {
-        await saveSyncState(db, entityType, c.entityId, c.recordId);
-        counts.updated++;
-      }
+      await saveSyncStatesBatch(
+        db,
+        entityType,
+        chunk.map((c) => ({ entityId: c.entityId, recordId: c.recordId }))
+      );
+      counts.updated += chunk.length;
     } catch {
       // Fallback: check/recreate records whose remote record_id may have been deleted manually
       for (const c of chunk) {
@@ -150,13 +176,15 @@ async function batchUpsertRecords(
       }
     );
     const createdRecs = resp.records ?? [];
+    const createdStates: Array<{ entityId: string; recordId: string }> = [];
     for (let j = 0; j < chunk.length; j++) {
       const rid = createdRecs[j]?.record_id;
       if (rid) {
-        await saveSyncState(db, entityType, chunk[j].entityId, rid);
+        createdStates.push({ entityId: chunk[j].entityId, recordId: rid });
       }
       counts.created++;
     }
+    await saveSyncStatesBatch(db, entityType, createdStates);
   }
 }
 
@@ -623,7 +651,7 @@ export async function syncBitableAll(
           ...(expertRecIdsByTopic.get(dto.name.trim().toLowerCase()) ?? []),
           ...(expertRecIdsByTopic.get(dto.id.trim().toLowerCase()) ?? []),
         ])
-      );
+      ).slice(0, MAX_LINKED_RECORDS);
       const remoteLinkedRecIds = remote
         ? extractLinkRecordIds(remote.fields["关注专家与机构"])
         : [];

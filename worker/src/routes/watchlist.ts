@@ -117,6 +117,89 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
     return c.json({ item: serializeTrackedEntity(row!) }, 201);
   });
 
+  router.post("/batch", async (c) => {
+    const body = (await c.req.json()) as {
+      items?: Array<{
+        id?: string;
+        kind?: string;
+        name?: string;
+        display_name?: string;
+        aliases?: string[];
+        affiliation?: string;
+        topics?: string[];
+        boost?: number;
+        status?: string;
+        source?: string;
+      }>;
+    };
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    if (rawItems.length === 0) {
+      return c.json({ error: "Field 'items' must be a non-empty array" }, 400);
+    }
+
+    const updatedAt = new Date().toISOString();
+    const stmts: D1PreparedStatement[] = [];
+    const upsertedIds: string[] = [];
+
+    for (const item of rawItems) {
+      const name = item.name?.trim();
+      if (!name) continue;
+      const kind = item.kind && VALID_KINDS.has(item.kind) ? item.kind : "author";
+      const prefix = kind === "affiliation" ? "org" : "author";
+      const id = item.id?.trim() || `${prefix}-${slugifyInterestId(name)}`;
+      const displayName = item.display_name?.trim() || name;
+      const aliases = Array.isArray(item.aliases)
+        ? item.aliases.map((a) => String(a).trim()).filter(Boolean)
+        : [];
+      const affiliation = item.affiliation?.trim() || "";
+      const topics = Array.isArray(item.topics)
+        ? item.topics.map((t) => String(t).trim()).filter(Boolean)
+        : [];
+      const defaultBoost = kind === "affiliation" ? 1.2 : 2.5;
+      const boost = typeof item.boost === "number" ? item.boost : defaultBoost;
+      const status = item.status && VALID_STATUSES.has(item.status) ? item.status : "active";
+      const source = item.source && VALID_SOURCES.has(item.source) ? item.source : "manual";
+
+      stmts.push(
+        c.env.DB.prepare(
+          `INSERT INTO tracked_entities (
+             id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             kind = excluded.kind,
+             name = excluded.name,
+             display_name = excluded.display_name,
+             aliases_json = excluded.aliases_json,
+             affiliation = excluded.affiliation,
+             topics_json = excluded.topics_json,
+             boost = excluded.boost,
+             status = excluded.status,
+             source = excluded.source,
+             updated_at = excluded.updated_at`
+        ).bind(
+          id,
+          kind,
+          name,
+          displayName,
+          JSON.stringify(aliases),
+          affiliation,
+          JSON.stringify(topics),
+          boost,
+          status,
+          source,
+          updatedAt
+        )
+      );
+      upsertedIds.push(id);
+    }
+
+    for (let i = 0; i < stmts.length; i += 100) {
+      await c.env.DB.batch(stmts.slice(i, i + 100));
+    }
+
+    return c.json({ upserted: upsertedIds.length, ids: upsertedIds }, 201);
+  });
+
   router.patch("/:id", async (c) => {
     const id = c.req.param("id");
     const existing = await c.env.DB.prepare("SELECT * FROM tracked_entities WHERE id = ?")

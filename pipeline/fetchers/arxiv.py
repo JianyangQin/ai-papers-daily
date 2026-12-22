@@ -132,31 +132,64 @@ def _normalize_person_name(name: str) -> str:
     return " ".join(tokens)
 
 
+_PRIORITY_SAFETY_TOPICS = {
+    "agent 安全",
+    "智能体攻防",
+    "ai 安全与对齐",
+    "红队与安全评测",
+}
+
+
 def fetch_arxiv_papers_by_authors(
     watchlist: list[TrackedEntity],
     lookback_hours: int = 48,
     max_results_per_batch: int = 30,
+    batch_size: int = 10,
+    max_batches: int = 10,
     client: httpx.Client | None = None,
     now: datetime | None = None,
 ) -> list[CandidatePaper]:
-    """Backfill recent arXiv papers authored by tracked researchers (exact normalized name filter)."""
+    """Backfill recent arXiv papers authored by priority tracked researchers (exact normalized name filter).
+
+    With hundreds of tracked scholars, querying every author via `au:` would trigger arXiv rate limits.
+    We prioritize manual entries, higher boost, and core safety topics up to `batch_size * max_batches`
+    query names while still accepting matches against any active tracked author on returned papers.
+    """
     active_authors = [
         e for e in watchlist if e.kind == "author" and e.status == "active" and e.name.strip()
     ]
     if not active_authors:
         return []
 
-    target_norm_names: set[str] = set()
-    query_names: list[str] = []
+    all_active_norm_names: set[str] = set()
     for entity in active_authors:
         for raw_name in [entity.name, *entity.aliases]:
-            cleaned = raw_name.strip()
-            if not cleaned:
-                continue
-            norm = _normalize_person_name(cleaned)
-            if norm and norm not in target_norm_names:
-                target_norm_names.add(norm)
-                query_names.append(cleaned)
+            norm = _normalize_person_name(raw_name.strip())
+            if norm:
+                all_active_norm_names.add(norm)
+
+    def _priority_key(entity: TrackedEntity) -> tuple[int, float, int, str]:
+        is_manual = 0 if entity.source == "manual" else 1
+        has_safety_topic = (
+            0
+            if any(t.strip().lower() in _PRIORITY_SAFETY_TOPICS for t in entity.topics)
+            else 1
+        )
+        return (is_manual, -entity.boost, has_safety_topic, entity.name.lower())
+
+    ordered_authors = sorted(active_authors, key=_priority_key)
+    max_query_names = max(batch_size * max_batches, 1)
+
+    seen_query_norms: set[str] = set()
+    query_names: list[str] = []
+    for entity in ordered_authors:
+        if len(query_names) >= max_query_names:
+            break
+        cleaned = entity.name.strip()
+        norm = _normalize_person_name(cleaned)
+        if norm and norm not in seen_query_norms:
+            seen_query_norms.add(norm)
+            query_names.append(cleaned)
 
     own_client = client is None
     http = client or httpx.Client(timeout=30.0, follow_redirects=True)
@@ -166,8 +199,10 @@ def fetch_arxiv_papers_by_authors(
 
     seen: dict[str, CandidatePaper] = {}
     try:
-        for idx in range(0, len(query_names), 8):
-            chunk = query_names[idx : idx + 8]
+        for batch_idx, idx in enumerate(range(0, len(query_names), batch_size)):
+            if own_client and batch_idx > 0:
+                time.sleep(0.35)
+            chunk = query_names[idx : idx + batch_size]
             query = " OR ".join(f'au:"{name}"' for name in chunk)
             resp: httpx.Response | None = None
             for attempt in range(3):
@@ -190,7 +225,7 @@ def fetch_arxiv_papers_by_authors(
                 if dt is not None and dt < cutoff:
                     continue
                 paper_author_norms = {_normalize_person_name(a) for a in paper.authors}
-                if not (paper_author_norms & target_norm_names):
+                if not (paper_author_norms & all_active_norm_names):
                     continue
                 if paper.arxiv_id not in seen:
                     seen[paper.arxiv_id] = paper

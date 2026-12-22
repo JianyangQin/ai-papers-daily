@@ -255,8 +255,15 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       status: "active",
     });
 
-    // /topics, /authors, /rank, /me, /author rm
-    for (const [idx, cmd] of ["/topics", "/authors", "/rank", "/me", "/author rm Yinpeng Dong"].entries()) {
+    // /topics, /authors, /authors Agent, /rank, /me, /author rm
+    for (const [idx, cmd] of [
+      "/topics",
+      "/authors",
+      "/authors Yinpeng",
+      "/rank",
+      "/me",
+      "/author rm Yinpeng Dong",
+    ].entries()) {
       const r = await app.request(
         "/feishu/event",
         {
@@ -272,7 +279,48 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       .prepare("SELECT status FROM tracked_entities WHERE id = 'author-yinpeng-dong'")
       .first<{ status: string }>();
     expect(disabledAuthor?.status).toBe("disabled");
-    expect(replies.length).toBeGreaterThanOrEqual(9);
+    expect(replies.length).toBeGreaterThanOrEqual(10);
+
+    // /api/watchlist/batch bulk upsert & summary mode for >25 entities
+    const batchItems = Array.from({ length: 30 }, (_, i) => ({
+      id: `author-bulk-${i}`,
+      kind: "author",
+      name: `Bulk Scholar ${i}`,
+      display_name: `学者${i} (高校)`,
+      affiliation: "Tsinghua University",
+      topics: [i % 2 === 0 ? "Agent 安全" : "图学习"],
+      boost: 2.5,
+      status: "active",
+      source: "preset",
+    }));
+    const batchRes = await app.request(
+      "/api/watchlist/batch",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.API_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ items: batchItems }),
+      },
+      env
+    );
+    expect(batchRes.status).toBe(201);
+    const batchJson = (await batchRes.json()) as { upserted: number };
+    expect(batchJson.upserted).toBe(30);
+
+    await app.request(
+      "/feishu/event",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makeMsgEvent("evt_authors_summary", "om_authors_summary", "/authors")),
+      },
+      env
+    );
+    const summaryReply = replies.find((r) => r.messageId === "om_authors_summary");
+    expect(JSON.stringify(summaryReply?.body)).toContain("各领域覆盖学者数");
+    expect(JSON.stringify(summaryReply?.body)).toContain("Agent 安全");
   });
 
   it("syncs 3 Bitable tables idempotently, resolves bidirectional interest conflicts, and retries on 429", async () => {

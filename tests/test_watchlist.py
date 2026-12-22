@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import httpx
 
-from pipeline.config import load_preset_watchlist
+from pipeline.config import load_preset_interests, load_preset_watchlist
 from pipeline.feishu_card import build_daily_card_json, render_wechat_digest
 from pipeline.fetchers.arxiv import fetch_arxiv_papers_by_authors
 from pipeline.models import (
@@ -18,11 +18,14 @@ from pipeline.ranking import coarse_rank_candidates, match_watchlist
 
 
 def test_load_preset_watchlist() -> None:
+    interests = load_preset_interests(Path("config/interests.yaml"))
+    valid_topics = {i.name for i in interests}
     items = load_preset_watchlist(Path("config/authors.yaml"))
     authors = [i for i in items if i.kind == "author"]
     orgs = [i for i in items if i.kind == "affiliation"]
-    assert len(authors) >= 30
-    assert len(orgs) >= 10
+    assert len(authors) >= 500
+    assert len(orgs) >= 15
+    assert len({i.id for i in items}) == len(items)
     names = {a.name for a in authors}
     assert "Yinpeng Dong" in names
     assert "Yaodong Yang" in names
@@ -30,6 +33,17 @@ def test_load_preset_watchlist() -> None:
     org_names = {o.name for o in orgs}
     assert "Sangfor" in org_names
     assert "Zhongguancun Laboratory" in org_names
+
+    # Every configured domain must have >= 50 verified tracked scholars, and all topics must be valid
+    counts_by_topic = {topic: 0 for topic in valid_topics}
+    for entity in items:
+        for t in entity.topics:
+            assert t in valid_topics, f"Unknown topic {t!r} on {entity.id}"
+    for author in authors:
+        for t in set(author.topics):
+            counts_by_topic[t] += 1
+    for topic, cnt in counts_by_topic.items():
+        assert cnt >= 50, f"Domain {topic!r} only has {cnt} authors (< 50)"
 
 
 def test_fetch_arxiv_papers_by_authors_filters_exact_names() -> None:
@@ -70,6 +84,41 @@ def test_fetch_arxiv_papers_by_authors_filters_exact_names() -> None:
     ]
     papers = fetch_arxiv_papers_by_authors(watchlist, lookback_hours=48, client=client)
     assert [p.arxiv_id for p in papers] == ["2612.90001"]
+
+
+def test_fetch_arxiv_papers_by_authors_respects_batch_cap() -> None:
+    seen_queries: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen_queries.append(req.url.params.get("search_query", ""))
+        return httpx.Response(
+            200,
+            text='<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>',
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    watchlist = [
+        TrackedEntity(
+            id=f"author-researcher-{i}",
+            kind="author",
+            name=f"Researcher Num{i}",
+            display_name=f"Researcher {i}",
+            topics=["AI 安全与对齐"] if i % 2 == 0 else ["图学习"],
+            boost=2.5,
+            source="manual" if i == 99 else "preset",
+        )
+        for i in range(120)
+    ]
+    fetch_arxiv_papers_by_authors(
+        watchlist,
+        lookback_hours=48,
+        batch_size=10,
+        max_batches=3,
+        client=client,
+    )
+    assert len(seen_queries) == 3
+    # Manual author must be prioritized into the very first batch
+    assert 'au:"Researcher Num99"' in seen_queries[0]
 
 
 def test_match_watchlist_and_ranking_boost_and_card_highlight() -> None:
