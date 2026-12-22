@@ -1,0 +1,3904 @@
+// node_modules/hono/dist/http-exception.js
+var HTTPException = class extends Error {
+  res;
+  status;
+  /**
+  * Creates an instance of `HTTPException`.
+  * @param status - HTTP status code for the exception. Defaults to 500.
+  * @param options - Additional options for the exception.
+  */
+  constructor(status = 500, options) {
+    super(options?.message, { cause: options?.cause });
+    this.res = options?.res;
+    this.status = status;
+  }
+  /**
+  * Returns the response object associated with the exception.
+  * If a response object is not provided, a new response is created with the error message and status code.
+  * @returns The response object.
+  */
+  getResponse() {
+    if (this.res) return new Response(this.res.body, {
+      status: this.status,
+      headers: this.res.headers
+    });
+    return new Response(this.message, { status: this.status });
+  }
+};
+
+// node_modules/hono/dist/request/constants.js
+var GET_MATCH_RESULT = Symbol();
+
+// node_modules/hono/dist/utils/buffer.js
+var bufferToFormData = (arrayBuffer, contentType) => {
+  return new Response(arrayBuffer, { headers: { "Content-Type": contentType.replace(/^[^;]+/, (mediaType) => mediaType.toLowerCase()) } }).formData();
+};
+
+// node_modules/hono/dist/utils/body.js
+var MAX_NESTED_OBJECTS = 1e4;
+var isRawRequest = (request) => "headers" in request;
+var parseBody = async (request, options = /* @__PURE__ */ Object.create(null)) => {
+  const { all = false, dot = false } = options;
+  const mediaType = (isRawRequest(request) ? request.headers : request.raw.headers).get("Content-Type")?.split(";")[0].trim().toLowerCase();
+  if (mediaType === "multipart/form-data" || mediaType === "application/x-www-form-urlencoded") return parseFormData(request, {
+    all,
+    dot
+  });
+  return {};
+};
+async function parseFormData(request, options) {
+  if (!isRawRequest(request) && request.bodyCache.formData) return convertFormDataToBodyData(await request.bodyCache.formData, options);
+  const headers = isRawRequest(request) ? request.headers : request.raw.headers;
+  const arrayBuffer = await request.arrayBuffer();
+  const formDataPromise = bufferToFormData(arrayBuffer, headers.get("Content-Type") || "");
+  if (!isRawRequest(request)) request.bodyCache.formData = formDataPromise;
+  const formData = await formDataPromise;
+  if (formData) return convertFormDataToBodyData(formData, options);
+  return {};
+}
+function convertFormDataToBodyData(formData, options) {
+  const form = /* @__PURE__ */ Object.create(null);
+  const nestingState = { count: 0 };
+  formData.forEach((value, key) => {
+    if (!(options.all || key.endsWith("[]"))) form[key] = value;
+    else handleParsingAllValues(form, key, value);
+  });
+  if (options.dot) Object.entries(form).forEach(([key, value]) => {
+    if (key.includes(".")) {
+      handleParsingNestedValues(form, key, value, nestingState);
+      delete form[key];
+    }
+  });
+  return form;
+}
+var handleParsingAllValues = (form, key, value) => {
+  if (form[key] !== void 0) {
+    if (Array.isArray(form[key])) form[key].push(value);
+    else form[key] = [form[key], value];
+  } else if (!key.endsWith("[]")) form[key] = value;
+  else form[key] = [value];
+};
+var handleParsingNestedValues = (form, key, value, state) => {
+  if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key)) return;
+  let nestedForm = form;
+  const keys = key.split(".", 34);
+  if (keys.length > 33) throwNestingLimitExceeded();
+  keys.forEach((key2, index) => {
+    if (index === keys.length - 1) nestedForm[key2] = value;
+    else {
+      if (!nestedForm[key2] || typeof nestedForm[key2] !== "object" || Array.isArray(nestedForm[key2]) || nestedForm[key2] instanceof File) {
+        if (state.count++ >= MAX_NESTED_OBJECTS) throwNestingLimitExceeded();
+        nestedForm[key2] = /* @__PURE__ */ Object.create(null);
+      }
+      nestedForm = nestedForm[key2];
+    }
+  });
+};
+var throwNestingLimitExceeded = () => {
+  throw new Error("Nesting limit exceeded");
+};
+
+// node_modules/hono/dist/utils/url.js
+var splitPath = (path) => {
+  const paths = path.split("/");
+  if (paths[0] === "") paths.shift();
+  return paths;
+};
+var splitRoutingPath = (routePath2) => {
+  const { groups, path } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path);
+  return replaceGroupMarks(paths, groups);
+};
+var extractGroupsFromPath = (path) => {
+  const groups = [];
+  path = path.replace(/\{[^}]+\}/g, (match2, index) => {
+    const mark = `@${index}`;
+    groups.push([mark, match2]);
+    return mark;
+  });
+  return {
+    groups,
+    path
+  };
+};
+var replaceGroupMarks = (paths, groups) => {
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const [mark] = groups[i];
+    for (let j = paths.length - 1; j >= 0; j--) if (paths[j].includes(mark)) {
+      paths[j] = paths[j].replace(mark, groups[i][1]);
+      break;
+    }
+  }
+  return paths;
+};
+var patternCache = {};
+var getPattern = (label, next) => {
+  if (label === "*") return "*";
+  const match2 = label.match(/^\:([^\{\}]+)(?:\{(.+)\})?$/);
+  if (match2) {
+    const cacheKey = `${label}#${next}`;
+    if (!patternCache[cacheKey]) {
+      if (match2[2]) patternCache[cacheKey] = next === "" ? [
+        cacheKey,
+        match2[1],
+        new RegExp(`^(?:${match2[2]})(?=/$)`)
+      ] : next && next[0] !== ":" && next[0] !== "*" ? [
+        cacheKey,
+        match2[1],
+        new RegExp(`^(?:${match2[2]})(?=/${next})`)
+      ] : [
+        label,
+        match2[1],
+        new RegExp(`^(?:${match2[2]})$`)
+      ];
+      else patternCache[cacheKey] = [
+        label,
+        match2[1],
+        true
+      ];
+    }
+    return patternCache[cacheKey];
+  }
+  return null;
+};
+var tryDecode = (str, decoder2) => {
+  try {
+    return decoder2(str);
+  } catch {
+    return str.replace(/(?:%[0-9A-Fa-f]{2})+/g, (match2) => {
+      try {
+        return decoder2(match2);
+      } catch {
+        return match2;
+      }
+    });
+  }
+};
+var decodeURIWithPreservedPercent = (value) => decodeURI(value.includes("%25") ? value.replace(/%25/g, "%2525") : value);
+var getPath = (request) => {
+  const url = request.url;
+  const start = url.charCodeAt(0) === 47 ? 0 : url.indexOf("/", url.indexOf(":") + 4);
+  let i = start;
+  for (; i < url.length; i++) {
+    const charCode = url.charCodeAt(i);
+    if (charCode === 37) {
+      const queryIndex = url.indexOf("?", i);
+      const hashIndex = url.indexOf("#", i);
+      const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
+      const path = url.slice(start, end);
+      const decoded = tryDecode(path, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path)) {
+        const rewritten = new URL("http://localhost");
+        rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+      }
+      return decoded;
+    } else if (charCode === 63 || charCode === 35) break;
+  }
+  return url.slice(start, i);
+};
+var getPathNoStrict = (request) => {
+  const result = getPath(request);
+  return result.length > 1 && result.at(-1) === "/" ? result.slice(0, -1) : result;
+};
+var mergePath = (base, sub, ...rest) => {
+  if (rest.length) sub = mergePath(sub, ...rest);
+  return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
+};
+var checkOptionalParameter = (path) => {
+  if (path.charCodeAt(path.length - 1) !== 63 || !path.includes(":")) return null;
+  const segments = path.split("/");
+  const results = [];
+  let basePath = "";
+  segments.forEach((segment) => {
+    if (segment !== "" && !/\:/.test(segment)) basePath += "/" + segment;
+    else if (/\:/.test(segment)) {
+      if (segment.charCodeAt(segment.length - 1) === 63) {
+        if (results.length === 0 && basePath === "") results.push("/");
+        else results.push(basePath);
+        const optionalSegment = segment.slice(0, -1);
+        basePath += "/" + optionalSegment;
+        results.push(basePath);
+      } else basePath += "/" + segment;
+    }
+  });
+  return results.filter((v, i, a) => a.indexOf(v) === i);
+};
+var tryDecodeURIComponent = (str) => str.indexOf("%") !== -1 ? tryDecode(str, decodeURIComponent_) : str;
+var _decodeURI = (value) => {
+  if (value.indexOf("+") !== -1) value = value.replace(/\+/g, " ");
+  return tryDecodeURIComponent(value);
+};
+var _getQueryParam = (url, key, multiple) => {
+  const hashIndex = url.indexOf("#", 8);
+  if (hashIndex !== -1) url = url.slice(0, hashIndex);
+  let encoded;
+  if (!multiple && key && !/[%+&=]/.test(key)) {
+    const queryIndex = url.indexOf("?", 8);
+    let keyIndex2 = queryIndex;
+    if (keyIndex2 === -1) return;
+    if (!url.startsWith(key, keyIndex2 + 1)) keyIndex2 = url.indexOf(`&${key}`, keyIndex2 + 1);
+    while (keyIndex2 !== -1) {
+      const trailingKeyCode = url.charCodeAt(keyIndex2 + key.length + 1);
+      if (trailingKeyCode === 61 || trailingKeyCode === 38 || isNaN(trailingKeyCode)) {
+        if (keyIndex2 > queryIndex && /(?:^|&)[^=&]*[%+]/.test(url.slice(queryIndex + 1, keyIndex2))) break;
+        if (trailingKeyCode === 61) {
+          const valueIndex = keyIndex2 + key.length + 2;
+          const endIndex = url.indexOf("&", valueIndex);
+          return _decodeURI(url.slice(valueIndex, endIndex === -1 ? void 0 : endIndex));
+        }
+        return "";
+      }
+      keyIndex2 = url.indexOf(`&${key}`, keyIndex2 + 1);
+    }
+    encoded = /[%+]/.test(url);
+    if (!encoded) return;
+  }
+  const results = /* @__PURE__ */ Object.create(null);
+  encoded ??= /[%+]/.test(url);
+  let keyIndex = url.indexOf("?", 8);
+  while (keyIndex !== -1) {
+    const nextKeyIndex = url.indexOf("&", keyIndex + 1);
+    let valueIndex = url.indexOf("=", keyIndex);
+    if (valueIndex > nextKeyIndex && nextKeyIndex !== -1) valueIndex = -1;
+    let name = url.slice(keyIndex + 1, valueIndex === -1 ? nextKeyIndex === -1 ? void 0 : nextKeyIndex : valueIndex);
+    if (encoded) name = _decodeURI(name);
+    keyIndex = nextKeyIndex;
+    if (name === "") continue;
+    let value;
+    if (valueIndex === -1) value = "";
+    else {
+      value = url.slice(valueIndex + 1, nextKeyIndex === -1 ? void 0 : nextKeyIndex);
+      if (encoded) value = _decodeURI(value);
+    }
+    if (multiple) {
+      if (!(results[name] && Array.isArray(results[name]))) results[name] = [];
+      results[name].push(value);
+    } else results[name] ??= value;
+  }
+  return key ? results[key] : results;
+};
+var getQueryParam = _getQueryParam;
+var getQueryParams = (url, key) => {
+  return _getQueryParam(url, key, true);
+};
+var decodeURIComponent_ = decodeURIComponent;
+
+// node_modules/hono/dist/request.js
+var HonoRequest = class {
+  /**
+  * `.raw` can get the raw Request object.
+  *
+  * @see {@link https://hono.dev/docs/api/request#raw}
+  *
+  * @example
+  * ```ts
+  * // For Cloudflare Workers
+  * app.post('/', async (c) => {
+  *   const metadata = c.req.raw.cf?.hostMetadata?
+  *   ...
+  * })
+  * ```
+  */
+  raw;
+  #validatedData;
+  #matchResult;
+  routeIndex = 0;
+  /**
+  * `.path` can get the pathname of the request.
+  *
+  * @see {@link https://hono.dev/docs/api/request#path}
+  *
+  * @example
+  * ```ts
+  * app.get('/about/me', (c) => {
+  *   const pathname = c.req.path // `/about/me`
+  * })
+  * ```
+  */
+  path;
+  bodyCache = {};
+  constructor(request, path = "/", matchResult = [[]]) {
+    this.raw = request;
+    this.path = path;
+    this.#matchResult = matchResult;
+  }
+  param(key) {
+    return key ? this.#getDecodedParam(key) : this.#getAllDecodedParams();
+  }
+  #getDecodedParam(key) {
+    const paramKey = this.#matchResult[0][this.routeIndex]?.[1][key];
+    const param = this.#getParamValue(paramKey);
+    return param && tryDecodeURIComponent(param);
+  }
+  #getAllDecodedParams() {
+    const decoded = {};
+    const keys = Object.keys(this.#matchResult[0][this.routeIndex]?.[1] ?? {});
+    for (const key of keys) {
+      const value = this.#getParamValue(this.#matchResult[0][this.routeIndex][1][key]);
+      if (value !== void 0) decoded[key] = tryDecodeURIComponent(value);
+    }
+    return decoded;
+  }
+  #getParamValue(paramKey) {
+    return this.#matchResult[1] ? this.#matchResult[1][paramKey] : paramKey;
+  }
+  query(key) {
+    return getQueryParam(this.url, key);
+  }
+  queries(key) {
+    return getQueryParams(this.url, key);
+  }
+  header(name) {
+    if (name) return this.raw.headers.get(name) ?? void 0;
+    const headerData = /* @__PURE__ */ Object.create(null);
+    this.raw.headers.forEach((value, key) => {
+      headerData[key] = value;
+    });
+    return headerData;
+  }
+  async parseBody(options) {
+    return parseBody(this, options);
+  }
+  #cachedBody = (key) => {
+    const { bodyCache, raw: raw2 } = this;
+    const cachedBody = bodyCache[key];
+    if (cachedBody) return cachedBody;
+    for (const anyCachedKey in bodyCache) return bodyCache[anyCachedKey].then((body) => {
+      if (anyCachedKey === "json") body = JSON.stringify(body);
+      const contentType = anyCachedKey === "formData" ? void 0 : raw2.headers.get("content-type");
+      return new Response(body, { headers: contentType ? { "Content-Type": contentType } : void 0 })[key]();
+    });
+    return bodyCache[key] = raw2[key]();
+  };
+  /**
+  * `.json()` can parse Request body of type `application/json`
+  *
+  * @see {@link https://hono.dev/docs/api/request#json}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.json()
+  * })
+  * ```
+  */
+  json() {
+    return this.#cachedBody("text").then((text) => JSON.parse(text));
+  }
+  /**
+  * `.text()` can parse Request body of type `text/plain`
+  *
+  * @see {@link https://hono.dev/docs/api/request#text}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.text()
+  * })
+  * ```
+  */
+  text() {
+    return this.#cachedBody("text");
+  }
+  /**
+  * `.arrayBuffer()` parse Request body as an `ArrayBuffer`
+  *
+  * @see {@link https://hono.dev/docs/api/request#arraybuffer}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.arrayBuffer()
+  * })
+  * ```
+  */
+  arrayBuffer() {
+    return this.#cachedBody("arrayBuffer");
+  }
+  /**
+  * `.bytes()` parses the request body as a `Uint8Array`.
+  *
+  * @see {@link https://hono.dev/docs/api/request#bytes}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.bytes()
+  * })
+  * ```
+  */
+  bytes() {
+    return this.#cachedBody("arrayBuffer").then((buffer) => new Uint8Array(buffer));
+  }
+  /**
+  * Parses the request body as a `Blob`.
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.blob();
+  * });
+  * ```
+  * @see https://hono.dev/docs/api/request#blob
+  */
+  blob() {
+    return this.#cachedBody("blob");
+  }
+  /**
+  * Parses the request body as `FormData`.
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.formData();
+  * });
+  * ```
+  * @see https://hono.dev/docs/api/request#formdata
+  */
+  formData() {
+    return this.#cachedBody("formData");
+  }
+  /**
+  * Adds validated data to the request.
+  *
+  * @param target - The target of the validation.
+  * @param data - The validated data to add.
+  */
+  addValidatedData(target, data) {
+    (this.#validatedData ??= {})[target] = data;
+  }
+  valid(target) {
+    return this.#validatedData?.[target];
+  }
+  /**
+  * `.url` can get the request url strings.
+  *
+  * @see {@link https://hono.dev/docs/api/request#url}
+  *
+  * @example
+  * ```ts
+  * app.get('/about/me', (c) => {
+  *   const url = c.req.url // `http://localhost:8787/about/me`
+  *   ...
+  * })
+  * ```
+  */
+  get url() {
+    return this.raw.url;
+  }
+  /**
+  * `.method` can get the method name of the request.
+  *
+  * @see {@link https://hono.dev/docs/api/request#method}
+  *
+  * @example
+  * ```ts
+  * app.get('/about/me', (c) => {
+  *   const method = c.req.method // `GET`
+  * })
+  * ```
+  */
+  get method() {
+    return this.raw.method;
+  }
+  get [GET_MATCH_RESULT]() {
+    return this.#matchResult;
+  }
+  /**
+  * `.matchedRoutes` can return a matched route in the handler
+  *
+  * @deprecated
+  *
+  * Use matchedRoutes helper defined in "hono/route" instead.
+  *
+  * @see {@link https://hono.dev/docs/api/request#matchedroutes}
+  *
+  * @example
+  * ```ts
+  * app.use('*', async function logger(c, next) {
+  *   await next()
+  *   c.req.matchedRoutes.forEach(({ handler, method, path }, i) => {
+  *     const name = handler.name || (handler.length < 2 ? '[handler]' : '[middleware]')
+  *     console.log(
+  *       method,
+  *       ' ',
+  *       path,
+  *       ' '.repeat(Math.max(10 - path.length, 0)),
+  *       name,
+  *       i === c.req.routeIndex ? '<- respond from here' : ''
+  *     )
+  *   })
+  * })
+  * ```
+  */
+  get matchedRoutes() {
+    return this.#matchResult[0].map(([[, route]]) => route);
+  }
+  /**
+  * `.routePath` can retrieve the path registered within the handler
+  *
+  * @deprecated
+  *
+  * Use routePath helper defined in "hono/route" instead.
+  *
+  * @see {@link https://hono.dev/docs/api/request#routepath}
+  *
+  * @example
+  * ```ts
+  * app.get('/posts/:id', (c) => {
+  *   return c.json({ path: c.req.routePath })
+  * })
+  * ```
+  */
+  get routePath() {
+    return this.#matchResult[0].map(([[, route]]) => route)[this.routeIndex].path;
+  }
+};
+
+// node_modules/hono/dist/utils/html.js
+var HtmlEscapedCallbackPhase = {
+  Stringify: 1,
+  BeforeStream: 2,
+  Stream: 3
+};
+var raw = (value, callbacks) => {
+  const escapedString = new String(value);
+  escapedString.isEscaped = true;
+  escapedString.callbacks = callbacks;
+  return escapedString;
+};
+var resolveCallback = async (str, phase, preserveCallbacks, context, buffer) => {
+  if (typeof str === "object" && !(str instanceof String)) {
+    if (!(str instanceof Promise)) str = str.toString();
+    if (str instanceof Promise) str = await str;
+  }
+  const callbacks = str.callbacks;
+  if (!callbacks?.length) return Promise.resolve(str);
+  if (buffer) buffer[0] += str;
+  else buffer = [str];
+  const resStr = Promise.all(callbacks.map((c) => c({
+    phase,
+    buffer,
+    context
+  }))).then((res) => Promise.all(res.filter(Boolean).map((str2) => resolveCallback(str2, phase, false, context, buffer))).then(() => buffer[0]));
+  if (preserveCallbacks) return raw(await resStr, callbacks);
+  else return resStr;
+};
+
+// node_modules/hono/dist/context.js
+var TEXT_PLAIN = "text/plain; charset=UTF-8";
+var setDefaultContentType = (contentType, headers) => {
+  return {
+    "Content-Type": contentType,
+    ...headers
+  };
+};
+var createResponseInstance = (body, init) => new Response(body, init);
+var Context = class {
+  #rawRequest;
+  #req;
+  /**
+  * `.env` can get bindings (environment variables, secrets, KV namespaces, D1 database, R2 bucket etc.) in Cloudflare Workers.
+  *
+  * @see {@link https://hono.dev/docs/api/context#env}
+  *
+  * @example
+  * ```ts
+  * // Environment object for Cloudflare Workers
+  * app.get('*', async c => {
+  *   const counter = c.env.COUNTER
+  * })
+  * ```
+  */
+  env = {};
+  #var;
+  finalized = false;
+  /**
+  * `.error` can get the error object from the middleware if the Handler throws an error.
+  *
+  * @see {@link https://hono.dev/docs/api/context#error}
+  *
+  * @example
+  * ```ts
+  * app.use('*', async (c, next) => {
+  *   await next()
+  *   if (c.error) {
+  *     // do something...
+  *   }
+  * })
+  * ```
+  */
+  error;
+  #status;
+  #executionCtx;
+  #res;
+  #layout;
+  #renderer;
+  #notFoundHandler;
+  #preparedHeaders;
+  #matchResult;
+  #path;
+  /**
+  * Creates an instance of the Context class.
+  *
+  * @param req - The Request object.
+  * @param options - Optional configuration options for the context.
+  */
+  constructor(req, options) {
+    this.#rawRequest = req;
+    if (options) {
+      this.#executionCtx = options.executionCtx;
+      this.env = options.env;
+      this.#notFoundHandler = options.notFoundHandler;
+      this.#path = options.path;
+      this.#matchResult = options.matchResult;
+    }
+  }
+  /**
+  * `.req` is the instance of {@link HonoRequest}.
+  */
+  get req() {
+    this.#req ??= new HonoRequest(this.#rawRequest, this.#path, this.#matchResult);
+    return this.#req;
+  }
+  /**
+  * @see {@link https://hono.dev/docs/api/context#event}
+  * The FetchEvent associated with the current request.
+  *
+  * @throws Will throw an error if the context does not have a FetchEvent.
+  */
+  get event() {
+    if (this.#executionCtx && "respondWith" in this.#executionCtx) return this.#executionCtx;
+    else throw Error("This context has no FetchEvent");
+  }
+  /**
+  * @see {@link https://hono.dev/docs/api/context#executionctx}
+  * The ExecutionContext associated with the current request.
+  *
+  * @throws Will throw an error if the context does not have an ExecutionContext.
+  */
+  get executionCtx() {
+    if (this.#executionCtx) return this.#executionCtx;
+    else throw Error("This context has no ExecutionContext");
+  }
+  /**
+  * @see {@link https://hono.dev/docs/api/context#res}
+  * The Response object for the current request.
+  */
+  get res() {
+    return this.#res ||= createResponseInstance(null, { headers: this.#preparedHeaders ??= new Headers() });
+  }
+  /**
+  * Sets the Response object for the current request.
+  *
+  * @param _res - The Response object to set.
+  */
+  set res(_res) {
+    if (this.#res && _res) {
+      _res = createResponseInstance(_res.body, _res);
+      for (const [k, v] of this.#res.headers.entries()) {
+        if (k === "content-type") continue;
+        if (k === "set-cookie") {
+          const cookies = this.#res.headers.getSetCookie();
+          _res.headers.delete("set-cookie");
+          for (const cookie of cookies) _res.headers.append("set-cookie", cookie);
+        } else _res.headers.set(k, v);
+      }
+    }
+    this.#res = _res;
+    this.finalized = true;
+  }
+  /**
+  * `.render()` can create a response within a layout.
+  *
+  * @see {@link https://hono.dev/docs/api/context#render-setrenderer}
+  *
+  * @example
+  * ```ts
+  * app.get('/', (c) => {
+  *   return c.render('Hello!')
+  * })
+  * ```
+  */
+  render = (...args) => {
+    this.#renderer ??= (content) => this.html(content);
+    return this.#renderer(...args);
+  };
+  /**
+  * Sets the layout for the response.
+  *
+  * @param layout - The layout to set.
+  * @returns The layout function.
+  */
+  setLayout = (layout) => this.#layout = layout;
+  /**
+  * Gets the current layout for the response.
+  *
+  * @returns The current layout function.
+  */
+  getLayout = () => this.#layout;
+  /**
+  * `.setRenderer()` can set the layout in the custom middleware.
+  *
+  * @see {@link https://hono.dev/docs/api/context#render-setrenderer}
+  *
+  * @example
+  * ```tsx
+  * app.use('*', async (c, next) => {
+  *   c.setRenderer((content) => {
+  *     return c.html(
+  *       <html>
+  *         <body>
+  *           <p>{content}</p>
+  *         </body>
+  *       </html>
+  *     )
+  *   })
+  *   await next()
+  * })
+  * ```
+  */
+  setRenderer = (renderer) => {
+    this.#renderer = renderer;
+  };
+  /**
+  * `.header()` can set headers.
+  *
+  * @see {@link https://hono.dev/docs/api/context#header}
+  *
+  * @example
+  * ```ts
+  * app.get('/welcome', (c) => {
+  *   // Set headers
+  *   c.header('X-Message', 'Hello!')
+  *   c.header('Content-Type', 'text/plain')
+  *
+  *   // Append multiple headers using the append option (e.g. Vary)
+  *   c.header('Vary', 'Accept-Encoding', { append: true })
+  *   c.header('Vary', 'User-Agent', { append: true })
+  *
+  *   return c.body('Thank you for coming')
+  * })
+  * ```
+  */
+  header = (name, value, options) => {
+    if (this.finalized && !this.#res.bodyUsed) this.#res = createResponseInstance(this.#res.body, this.#res);
+    const headers = this.#res ? this.#res.headers : this.#preparedHeaders ??= new Headers();
+    if (value === void 0) headers.delete(name);
+    else if (options?.append) headers.append(name, value);
+    else headers.set(name, value);
+  };
+  status = (status) => {
+    this.#status = status;
+  };
+  /**
+  * `.set()` can set the value specified by the key.
+  *
+  * @see {@link https://hono.dev/docs/api/context#set-get}
+  *
+  * @example
+  * ```ts
+  * app.use('*', async (c, next) => {
+  *   c.set('message', 'Hono is hot!!')
+  *   await next()
+  * })
+  * ```
+  */
+  set = (key, value) => {
+    this.#var ??= /* @__PURE__ */ new Map();
+    this.#var.set(key, value);
+  };
+  /**
+  * `.get()` can use the value specified by the key.
+  *
+  * @see {@link https://hono.dev/docs/api/context#set-get}
+  *
+  * @example
+  * ```ts
+  * app.get('/', (c) => {
+  *   const message = c.get('message')
+  *   return c.text(`The message is "${message}"`)
+  * })
+  * ```
+  */
+  get = (key) => {
+    return this.#var ? this.#var.get(key) : void 0;
+  };
+  /**
+  * `.var` can access the value of a variable.
+  *
+  * @see {@link https://hono.dev/docs/api/context#var}
+  *
+  * @example
+  * ```ts
+  * const result = c.var.client.oneMethod()
+  * ```
+  */
+  get var() {
+    if (!this.#var) return {};
+    return Object.fromEntries(this.#var);
+  }
+  #newResponse(data, arg, headers) {
+    let responseHeaders = this.#res ? new Headers(this.#res.headers) : this.#preparedHeaders;
+    if (typeof arg === "object" && arg.headers) {
+      responseHeaders ??= new Headers();
+      for (const [key, value] of new Headers(arg.headers)) if (key === "set-cookie") responseHeaders.append(key, value);
+      else responseHeaders.set(key, value);
+    }
+    if (headers) {
+      if (!responseHeaders) {
+        let count = 0;
+        for (const k in headers) if (++count > 1 || typeof headers[k] !== "string") {
+          responseHeaders = new Headers();
+          break;
+        }
+      }
+      if (responseHeaders) for (const k in headers) {
+        const v = headers[k];
+        if (typeof v === "string") responseHeaders.set(k, v);
+        else {
+          responseHeaders.delete(k);
+          for (const v2 of v) responseHeaders.append(k, v2);
+        }
+      }
+    }
+    const status = typeof arg === "number" ? arg : arg?.status ?? this.#status;
+    return createResponseInstance(data, {
+      status,
+      headers: responseHeaders ?? headers
+    });
+  }
+  newResponse = (...args) => this.#newResponse(...args);
+  /**
+  * `.body()` can return the HTTP response.
+  * You can set headers with `.header()` and set HTTP status code with `.status`.
+  * This can also be set in `.text()`, `.json()` and so on.
+  *
+  * @see {@link https://hono.dev/docs/api/context#body}
+  *
+  * @example
+  * ```ts
+  * app.get('/welcome', (c) => {
+  *   // Set headers
+  *   c.header('X-Message', 'Hello!')
+  *   c.header('Content-Type', 'text/plain')
+  *   // Set HTTP status code
+  *   c.status(201)
+  *
+  *   // Return the response body
+  *   return c.body('Thank you for coming')
+  * })
+  * ```
+  */
+  body = (data, arg, headers) => this.#newResponse(data, arg, headers);
+  /**
+  * `.text()` can render text as `Content-Type:text/plain`.
+  *
+  * @see {@link https://hono.dev/docs/api/context#text}
+  *
+  * @example
+  * ```ts
+  * app.get('/say', (c) => {
+  *   return c.text('Hello!')
+  * })
+  * ```
+  */
+  text = (text, arg, headers) => {
+    return !this.#preparedHeaders && !this.#status && !arg && !headers && !this.finalized ? new Response(text) : this.#newResponse(text, arg, setDefaultContentType(TEXT_PLAIN, headers));
+  };
+  /**
+  * `.json()` can render JSON as `Content-Type:application/json`.
+  *
+  * @see {@link https://hono.dev/docs/api/context#json}
+  *
+  * @example
+  * ```ts
+  * app.get('/api', (c) => {
+  *   return c.json({ message: 'Hello!' })
+  * })
+  * ```
+  */
+  json = (object, arg, headers) => {
+    return this.#newResponse(JSON.stringify(object), arg, setDefaultContentType("application/json", headers));
+  };
+  html = (html, arg, headers) => {
+    const res = (html2) => this.#newResponse(html2, arg, setDefaultContentType("text/html; charset=UTF-8", headers));
+    return typeof html === "object" ? resolveCallback(html, HtmlEscapedCallbackPhase.Stringify, false, {}).then(res) : res(html);
+  };
+  /**
+  * `.redirect()` can Redirect, default status code is 302.
+  *
+  * @see {@link https://hono.dev/docs/api/context#redirect}
+  *
+  * @example
+  * ```ts
+  * app.get('/redirect', (c) => {
+  *   return c.redirect('/')
+  * })
+  * app.get('/redirect-permanently', (c) => {
+  *   return c.redirect('/', 301)
+  * })
+  * ```
+  */
+  redirect = (location, status) => {
+    const locationString = String(location);
+    this.header("Location", !/[^\x00-\xFF]/.test(locationString) ? locationString : encodeURI(locationString));
+    return this.newResponse(null, status ?? 302);
+  };
+  /**
+  * `.notFound()` can return the Not Found Response.
+  *
+  * @see {@link https://hono.dev/docs/api/context#notfound}
+  *
+  * @example
+  * ```ts
+  * app.get('/notfound', (c) => {
+  *   return c.notFound()
+  * })
+  * ```
+  */
+  notFound = () => {
+    this.#notFoundHandler ??= () => createResponseInstance();
+    return this.#notFoundHandler(this);
+  };
+};
+
+// node_modules/hono/dist/compose.js
+var compose = (middleware, onError, onNotFound) => {
+  return (context, next) => {
+    let index = -1;
+    return dispatch(0);
+    async function dispatch(i) {
+      if (i <= index) throw new Error("next() called multiple times");
+      index = i;
+      let res;
+      let isError = false;
+      let handler;
+      if (middleware[i]) {
+        handler = middleware[i][0][0];
+        context.req.routeIndex = i;
+      } else handler = i === middleware.length && next || void 0;
+      if (handler) try {
+        res = await handler(context, () => dispatch(i + 1));
+      } catch (err) {
+        if (err instanceof Error && onError) {
+          context.error = err;
+          res = await onError(err, context);
+          isError = true;
+        } else throw err;
+      }
+      else if (context.finalized === false && onNotFound) res = await onNotFound(context);
+      if (res && (context.finalized === false || isError)) context.res = res;
+      return context;
+    }
+  };
+};
+
+// node_modules/hono/dist/helper/route/index.js
+var matchedRoutes = (c) => c.req[GET_MATCH_RESULT][0].map(([[, route]]) => route);
+var routePath = (c, index) => matchedRoutes(c).at(index ?? c.req.routeIndex)?.path ?? "";
+
+// node_modules/hono/dist/router.js
+var METHODS = [
+  "get",
+  "post",
+  "put",
+  "delete",
+  "options",
+  "patch",
+  "query"
+];
+var MESSAGE_MATCHER_IS_ALREADY_BUILT = "Can not add a route since the matcher is already built.";
+var UnsupportedPathError = class extends Error {
+};
+
+// node_modules/hono/dist/utils/constants.js
+var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
+
+// node_modules/hono/dist/utils/mount.js
+var countTrailingSlashes = (path) => {
+  let index = path.length;
+  while (index > 0 && path.charCodeAt(index - 1) === 47) index--;
+  return path.length - index;
+};
+var getPathPrefixLength = (c, pathPrefix, routePath2) => {
+  if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
+  const path = c.req.path;
+  const matchResult = c.req[GET_MATCH_RESULT];
+  const paramNames = /* @__PURE__ */ new Set();
+  let length = 0;
+  for (const part of splitRoutingPath(pathPrefix)) {
+    if (part[0] === ":" && part.endsWith("}?")) throw new Error(`mount(): Optional regular expression parameters are not supported in "${routePath2}".`);
+    const pattern = getPattern(part);
+    if (pattern && pattern !== "*") {
+      const name = pattern[1];
+      if (paramNames.has(name)) throw new Error(`mount(): Duplicate path parameter "${name}" in "${routePath2}".`);
+      paramNames.add(name);
+    }
+    if (pattern && pattern !== "*" && pattern[2] !== true) {
+      const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
+      length += value.length + 1;
+    } else if (pattern || part.endsWith("*")) {
+      const end = path.indexOf("/", length + 1);
+      length = end === -1 ? path.length : end;
+    } else length += part.length + 1;
+  }
+  return length;
+};
+var createMountedRequest = (c, pathPrefix, routePath2) => {
+  if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
+  const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
+  const path = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const rawUrl = c.req.raw.url;
+  if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const rawPathEnd = rawUrl.search(/[?#]/);
+  const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
+  if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const url = new URL(rawUrl);
+  url.pathname = path.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path.includes("%")) {
+    let decoded;
+    try {
+      decoded = decodeURI(path);
+    } catch {
+    }
+    if (decoded === void 0) {
+      if (tryDecode(url.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path) throw new HTTPException(400, { message: "Invalid mounted path" });
+    }
+  }
+  return new Request(url, c.req.raw);
+};
+
+// node_modules/hono/dist/hono-base.js
+var notFoundHandler = (c) => {
+  return c.text("404 Not Found", 404);
+};
+var errorHandler = (err, c) => {
+  if ("getResponse" in err) {
+    const res = err.getResponse();
+    return c.newResponse(res.body, res);
+  }
+  console.error(err);
+  return c.text("Internal Server Error", 500);
+};
+var Hono = class Hono2 {
+  get;
+  post;
+  put;
+  delete;
+  options;
+  patch;
+  query;
+  all;
+  on;
+  use;
+  router;
+  getPath;
+  _basePath = "/";
+  #path = "/";
+  routes = [];
+  constructor(options = {}) {
+    [...METHODS, "all"].forEach((method) => {
+      this[method] = (args1, ...args) => {
+        const methodName = method.toUpperCase();
+        if (typeof args1 === "string") this.#path = args1;
+        else this.#addRoute(methodName, this.#path, args1);
+        args.forEach((handler) => {
+          this.#addRoute(methodName, this.#path, handler);
+        });
+        return this;
+      };
+    });
+    this.on = (method, path, ...handlers) => {
+      for (const p of [path].flat()) {
+        this.#path = p;
+        for (const m of [method].flat()) {
+          const methodName = m.toUpperCase();
+          for (const handler of handlers) this.#addRoute(methodName, this.#path, handler);
+        }
+      }
+      return this;
+    };
+    this.use = (arg1, ...handlers) => {
+      if (typeof arg1 === "string") this.#path = arg1;
+      else {
+        this.#path = "*";
+        handlers.unshift(arg1);
+      }
+      handlers.forEach((handler) => {
+        this.#addRoute("ALL", this.#path, handler);
+      });
+      return this;
+    };
+    const { strict, ...optionsWithoutStrict } = options;
+    Object.assign(this, optionsWithoutStrict);
+    this.getPath = strict ?? true ? options.getPath ?? getPath : getPathNoStrict;
+  }
+  #clone() {
+    const clone = new Hono2({
+      router: this.router,
+      getPath: this.getPath
+    });
+    clone.errorHandler = this.errorHandler;
+    clone.#notFoundHandler = this.#notFoundHandler;
+    clone.routes = this.routes;
+    return clone;
+  }
+  #notFoundHandler = notFoundHandler;
+  errorHandler = errorHandler;
+  /**
+  * `.route()` allows grouping other Hono instance in routes.
+  *
+  * @see {@link https://hono.dev/docs/api/routing#grouping}
+  *
+  * @param {string} path - base Path
+  * @param {Hono} app - other Hono instance
+  * @returns {Hono} routed Hono instance
+  *
+  * @example
+  * ```ts
+  * const app = new Hono()
+  * const app2 = new Hono()
+  *
+  * app2.get("/user", (c) => c.text("user"))
+  * app.route("/api", app2) // GET /api/user
+  * ```
+  */
+  route(path, app2) {
+    const subApp = this.basePath(path);
+    app2.routes.map((r) => {
+      let handler;
+      if (app2.errorHandler === errorHandler) handler = r.handler;
+      else {
+        handler = async (c, next) => (await compose([], app2.errorHandler)(c, () => r.handler(c, next))).res;
+        handler[COMPOSED_HANDLER] = r.handler;
+      }
+      subApp.#addRoute(r.method, r.path, handler, r.basePath);
+    });
+    return this;
+  }
+  /**
+  * `.basePath()` allows base paths to be specified.
+  *
+  * @see {@link https://hono.dev/docs/api/routing#base-path}
+  *
+  * @param {string} path - base Path
+  * @returns {Hono} changed Hono instance
+  *
+  * @example
+  * ```ts
+  * const api = new Hono().basePath('/api')
+  * ```
+  */
+  basePath(path) {
+    const subApp = this.#clone();
+    subApp._basePath = mergePath(this._basePath, path);
+    return subApp;
+  }
+  /**
+  * `.onError()` handles an error and returns a customized Response.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#error-handling}
+  *
+  * @param {ErrorHandler} handler - request Handler for error
+  * @returns {Hono} changed Hono instance
+  *
+  * @example
+  * ```ts
+  * app.onError((err, c) => {
+  *   console.error(`${err}`)
+  *   return c.text('Custom Error Message', 500)
+  * })
+  * ```
+  */
+  onError = (handler) => {
+    this.errorHandler = handler;
+    return this;
+  };
+  /**
+  * `.notFound()` allows you to customize a Not Found Response.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#not-found}
+  *
+  * @param {NotFoundHandler} handler - request handler for not-found
+  * @returns {Hono} changed Hono instance
+  *
+  * @example
+  * ```ts
+  * app.notFound((c) => {
+  *   return c.text('Custom 404 Message', 404)
+  * })
+  * ```
+  */
+  notFound = (handler) => {
+    this.#notFoundHandler = handler;
+    return this;
+  };
+  /**
+  * `.mount()` allows you to mount applications built with other frameworks into your Hono application.
+  *
+  * @deprecated Use `mount()` from `hono/mount` instead. `.mount()` will be removed in v5.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#mount}
+  *
+  * @param {string} path - base Path
+  * @param {Function} applicationHandler - other Request Handler
+  * @param {MountOptions} [options] - options of `.mount()`
+  * @returns {Hono} mounted Hono instance
+  * @throws {Error} If automatic request rewriting encounters duplicate path parameter names or an optional regular expression parameter.
+  * @throws {HTTPException} With status 400 if automatic request rewriting cannot safely preserve the routed path.
+  *
+  * @example
+  * ```ts
+  * import { Router as IttyRouter } from 'itty-router'
+  * import { Hono } from 'hono'
+  * // Create itty-router application
+  * const ittyRouter = IttyRouter()
+  * // GET /itty-router/hello
+  * ittyRouter.get('/hello', () => new Response('Hello from itty-router'))
+  *
+  * const app = new Hono()
+  * app.mount('/itty-router', ittyRouter.handle)
+  * ```
+  *
+  * @example
+  * ```ts
+  * const app = new Hono()
+  * // Send the request to another application without modification.
+  * app.mount('/app', anotherApp, {
+  *   replaceRequest: (req) => req,
+  * })
+  * ```
+  */
+  mount(path, applicationHandler, options) {
+    let replaceRequest;
+    let optionHandler;
+    if (options) {
+      if (typeof options === "function") optionHandler = options;
+      else {
+        optionHandler = options.optionHandler;
+        if (options.replaceRequest === false) replaceRequest = (request) => request;
+        else replaceRequest = options.replaceRequest;
+      }
+    }
+    const getOptions = optionHandler ? (c) => {
+      const options2 = optionHandler(c);
+      return Array.isArray(options2) ? options2 : [options2];
+    } : (c) => {
+      let executionContext = void 0;
+      try {
+        executionContext = c.executionCtx;
+      } catch {
+      }
+      return [c.env, executionContext];
+    };
+    const defaultReplaceRequest = (c) => {
+      const mountedRoutePath = routePath(c);
+      return createMountedRequest(c, mountedRoutePath.replace(/\/?\*$/, ""), mountedRoutePath);
+    };
+    const handler = async (c, next) => {
+      const res = await applicationHandler(replaceRequest ? replaceRequest(c.req.raw) : defaultReplaceRequest(c), ...getOptions(c));
+      if (res) return res;
+      await next();
+    };
+    this.#addRoute("ALL", /(?:^|\/)\*$/.test(path) ? path : mergePath(path, "*"), handler);
+    return this;
+  }
+  #addRoute(method, path, handler, baseRoutePath) {
+    path = mergePath(this._basePath, path);
+    const r = {
+      basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
+      path,
+      method,
+      handler
+    };
+    this.router.add(method, path, [handler, r]);
+    this.routes.push(r);
+  }
+  #handleError(err, c) {
+    if (err instanceof Error) return this.errorHandler(err, c);
+    throw err;
+  }
+  #dispatch(request, executionCtx, env, method) {
+    if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request, executionCtx, env, "GET")))();
+    const path = this.getPath(request, { env });
+    const matchResult = this.router.match(method, path);
+    const c = new Context(request, {
+      path,
+      matchResult,
+      env,
+      executionCtx,
+      notFoundHandler: this.#notFoundHandler
+    });
+    if (matchResult[0].length === 1) {
+      let res;
+      try {
+        res = matchResult[0][0][0][0](c, async () => {
+          c.res = await this.#notFoundHandler(c);
+        });
+      } catch (err) {
+        return this.#handleError(err, c);
+      }
+      return res instanceof Promise ? res.then((resolved) => resolved || (c.finalized ? c.res : this.#notFoundHandler(c))).catch((err) => this.#handleError(err, c)) : res ?? this.#notFoundHandler(c);
+    }
+    const composed = compose(matchResult[0], this.errorHandler, this.#notFoundHandler);
+    return (async () => {
+      try {
+        const context = await composed(c);
+        if (!context.finalized) throw new Error("Context is not finalized. Did you forget to return a Response object or `await next()`?");
+        return context.res;
+      } catch (err) {
+        return this.#handleError(err, c);
+      }
+    })();
+  }
+  /**
+  * `.fetch()` will be entry point of your app.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#fetch}
+  *
+  * @param {Request} request - request Object of request
+  * @param {Env} env - env Object
+  * @param {ExecutionContext} executionCtx - context of execution
+  * @returns {Response | Promise<Response>} response of request
+  *
+  */
+  fetch = (request, ...rest) => {
+    return this.#dispatch(request, rest[1], rest[0], request.method);
+  };
+  /**
+  * `.request()` is a useful method for testing.
+  * You can pass a URL or pathname to send a GET request.
+  * app will return a Response object.
+  * ```ts
+  * test('GET /hello is ok', async () => {
+  *   const res = await app.request('/hello')
+  *   expect(res.status).toBe(200)
+  * })
+  * ```
+  * @see https://hono.dev/docs/api/hono#request
+  */
+  request = (input, requestInit, Env, executionCtx) => {
+    if (input instanceof Request) return this.fetch(requestInit ? new Request(input, requestInit) : input, Env, executionCtx);
+    input = input.toString();
+    return this.fetch(new Request(/^https?:\/\//.test(input) ? input : `http://localhost${mergePath("/", input)}`, requestInit), Env, executionCtx);
+  };
+  /**
+  * `.fire()` automatically adds a global fetch event listener.
+  * This can be useful for environments that adhere to the Service Worker API, such as non-ES module Cloudflare Workers.
+  * @deprecated
+  * Use `fire` from `hono/service-worker` instead.
+  * ```ts
+  * import { Hono } from 'hono'
+  * import { fire } from 'hono/service-worker'
+  *
+  * const app = new Hono()
+  * // ...
+  * fire(app)
+  * ```
+  * @see https://hono.dev/docs/api/hono#fire
+  * @see https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API
+  * @see https://developers.cloudflare.com/workers/reference/migrate-to-module-workers/
+  */
+  fire = () => {
+    addEventListener("fetch", (event) => {
+      event.respondWith(this.#dispatch(event.request, event, void 0, event.request.method));
+    });
+  };
+};
+
+// node_modules/hono/dist/router/utils.js
+var createNullObject = () => /* @__PURE__ */ Object.create(null);
+
+// node_modules/hono/dist/router/reg-exp-router/matcher.js
+var emptyParam = [];
+function match(method, path) {
+  const matchers = this.buildAllMatchers();
+  const match2 = (method2, path2) => {
+    const matcher = matchers[method2] || matchers["ALL"];
+    const staticMatch = matcher[2][path2];
+    if (staticMatch) return staticMatch;
+    const match3 = path2.match(matcher[0]);
+    if (!match3) return [[], emptyParam];
+    const index = match3.indexOf("", 1);
+    return [matcher[1][index], match3];
+  };
+  this.match = match2;
+  return match2(method, path);
+}
+
+// node_modules/hono/dist/router/reg-exp-router/node.js
+var LABEL_REG_EXP_STR = "[^/]+";
+var ONLY_WILDCARD_REG_EXP_STR = "[^]*";
+var TAIL_WILDCARD_REG_EXP_STR = "(?:|/[^]*)";
+var PATH_ERROR = Symbol();
+var regExpMetaChars = /* @__PURE__ */ new Set(".\\+*[^]$()");
+function compareKey(a, b) {
+  if (a.length === 1) return b.length === 1 ? a < b ? -1 : 1 : -1;
+  if (b.length === 1) return 1;
+  if (a === "[^]*" || a === "(?:|/[^]*)") return b === "[^]*" ? -1 : 1;
+  else if (b === "[^]*" || b === "(?:|/[^]*)") return -1;
+  if (a === "[^/]+") return 1;
+  else if (b === "[^/]+") return -1;
+  return a.length === b.length ? a < b ? -1 : 1 : b.length - a.length;
+}
+var Node = class Node2 {
+  #index;
+  #varIndex;
+  #children = createNullObject();
+  insert(tokens, index, paramMap, context, keys) {
+    let node = this;
+    for (let i = 0, len = tokens.length; i < len; i++) {
+      const token = tokens[i];
+      const pattern = token.length === 1 ? token === "*" ? i === len - 1 ? [
+        "",
+        "",
+        ONLY_WILDCARD_REG_EXP_STR
+      ] : [
+        "",
+        "",
+        LABEL_REG_EXP_STR
+      ] : null : token === "/*" ? [
+        "",
+        "",
+        TAIL_WILDCARD_REG_EXP_STR
+      ] : token.match(/^\:([^\{\}]+)(?:\{(.+)\})?$/);
+      let nextNode;
+      if (pattern) {
+        const name = pattern[1];
+        let regexpStr = pattern[2] || "[^/]+";
+        if (name && pattern[2]) {
+          if (new RegExp(regexpStr).test("")) throw PATH_ERROR;
+          regexpStr = regexpStr.replace(/^\((?!\?:)(?=[^)]+\)$)/, "(?:");
+          if (/\((?!\?:)/.test(regexpStr)) throw PATH_ERROR;
+          if (regexpStr.length === 1 && regExpMetaChars.has(regexpStr)) throw PATH_ERROR;
+        }
+        keys.push(regexpStr);
+        nextNode = node.#children[regexpStr];
+        if (!nextNode) {
+          if (regexpStr !== "[^]*" && regexpStr !== "(?:|/[^]*)") {
+            for (const k in node.#children) if ((regexpStr.length > 1 || k.length > 1) && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
+          }
+          nextNode = node.#children[regexpStr] = new Node2();
+        }
+        if (name !== "") {
+          nextNode.#varIndex ??= context.varIndex++;
+          paramMap.push([name, nextNode.#varIndex]);
+        }
+      } else {
+        keys.push(token);
+        nextNode = node.#children[token];
+        if (!nextNode) {
+          for (const k in node.#children) if (k.length > 1 && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
+          nextNode = node.#children[token] = new Node2();
+        }
+      }
+      node = nextNode;
+    }
+    if (node.#index !== void 0) throw PATH_ERROR;
+    node.#index = index;
+  }
+  buildRegExpStr() {
+    const strList = Object.keys(this.#children).sort(compareKey).map((k) => {
+      const c = this.#children[k];
+      const childStr = c.buildRegExpStr();
+      return childStr === "" ? "" : (typeof c.#varIndex === "number" ? `(${k})@${c.#varIndex}` : regExpMetaChars.has(k) ? `\\${k}` : k) + childStr;
+    }).filter(Boolean);
+    if (typeof this.#index === "number" && this.#index !== -1) strList.unshift(`#${this.#index}`);
+    if (strList.length === 0) return "";
+    if (strList.length === 1) return strList[0];
+    return "(?:" + strList.join("|") + ")";
+  }
+};
+
+// node_modules/hono/dist/router/reg-exp-router/trie.js
+var Trie = class {
+  #context = { varIndex: 0 };
+  #root = new Node();
+  #index = 0;
+  paths = createNullObject();
+  insert(path, isStatic) {
+    const keys = [];
+    if (isStatic) {
+      this.#root.insert(path.split(""), -1, [], this.#context, keys);
+      this.paths[path] = [
+        -1,
+        [],
+        keys
+      ];
+      return;
+    }
+    const paramAssoc = [];
+    const groups = [];
+    let markedPath = path;
+    for (let i = 0; ; ) {
+      let replaced = false;
+      markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
+        const mark = `@\\${i}`;
+        groups[i] = [mark, m];
+        i++;
+        replaced = true;
+        return mark;
+      });
+      if (!replaced) break;
+    }
+    const tokens = markedPath.match(/(?::[^\/]+)|(?:\/\*$)|./gs) || [];
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const [mark] = groups[i];
+      for (let j = tokens.length - 1; j >= 0; j--) if (tokens[j].indexOf(mark) !== -1) {
+        tokens[j] = tokens[j].replace(mark, groups[i][1]);
+        break;
+      }
+    }
+    this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
+    this.paths[path] = [
+      this.#index++,
+      paramAssoc,
+      keys
+    ];
+  }
+  buildRegExp() {
+    let regexp = this.#root.buildRegExpStr();
+    if (regexp === "") return [
+      /^$/,
+      [],
+      []
+    ];
+    let captureIndex = 0;
+    const indexReplacementMap = [];
+    const paramReplacementMap = [];
+    regexp = regexp.replace(/#(\d+)|@(\d+)|\.\*\$/g, (_, handlerIndex, paramIndex) => {
+      if (handlerIndex !== void 0) {
+        indexReplacementMap[++captureIndex] = Number(handlerIndex);
+        return "$()";
+      }
+      if (paramIndex !== void 0) {
+        paramReplacementMap[Number(paramIndex)] = ++captureIndex;
+        return "";
+      }
+      return "";
+    });
+    return [
+      new RegExp(`^${regexp}`),
+      indexReplacementMap,
+      paramReplacementMap
+    ];
+  }
+};
+
+// node_modules/hono/dist/router/reg-exp-router/router.js
+function endsWithWildcard(keys) {
+  const tail = keys[keys.length - 1];
+  return tail === "[^]*" || tail === "(?:|/[^]*)";
+}
+function covers(wildcard, target) {
+  const last = wildcard.length - 1;
+  for (let i = 0; i < last; i++) if (wildcard[i] !== target[i]) return false;
+  return wildcard[last] === "[^]*" || target.length === last || target[last] === "/";
+}
+var RegExpRouter = class {
+  name = "RegExpRouter";
+  #handlers;
+  #tries;
+  constructor() {
+    this.#handlers = { ["ALL"]: [] };
+    this.#tries = { ["ALL"]: new Trie() };
+  }
+  #insertPath(method, path) {
+    try {
+      this.#tries[method].insert(path, !/\*|\/:/.test(path));
+    } catch (e) {
+      throw e === PATH_ERROR ? new UnsupportedPathError(path) : e;
+    }
+  }
+  add(method, path, handler) {
+    const handlers = this.#handlers;
+    if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
+    const tries = this.#tries;
+    if (!handlers[method]) {
+      tries[method] = new Trie();
+      handlers[method] = [...handlers["ALL"]];
+      for (const p in tries["ALL"].paths) this.#insertPath(method, p);
+    }
+    if (path === "/*") path = "*";
+    const methods = method === "ALL" ? Object.keys(handlers) : [method];
+    const paths = checkOptionalParameter(path) || [path];
+    for (const path2 of paths) for (const m of methods) {
+      if (!tries[m].paths[path2]) this.#insertPath(m, path2);
+      handlers[m].push([handler, path2]);
+    }
+  }
+  match = match;
+  buildAllMatchers() {
+    const matchers = createNullObject();
+    for (const method of Object.keys(this.#handlers)) matchers[method] = this.#buildMatcher(method);
+    this.#handlers = this.#tries = void 0;
+    return matchers;
+  }
+  #buildMatcher(method) {
+    const handlers = this.#handlers[method];
+    const trie = this.#tries[method];
+    const staticMap = createNullObject();
+    const handlerData = [];
+    const [regexp, indexReplacementMap, paramReplacementMap] = trie.buildRegExp();
+    const own = createNullObject();
+    const entries = handlers.map(([h, p], i) => {
+      (own[p] ??= []).push(i);
+      return [h, trie.paths[p][1].reduceRight((map, [key, varIndex]) => {
+        map[key] = paramReplacementMap[varIndex];
+        return map;
+      }, createNullObject())];
+    });
+    const wildcards = Object.keys(own).filter((p) => endsWithWildcard(trie.paths[p][2]));
+    for (const path in trie.paths) {
+      const [index, , keys] = trie.paths[path];
+      const indexes = [...own[path]];
+      for (const p of wildcards) if (p !== path && covers(trie.paths[p][2], keys)) indexes.push(...own[p]);
+      const data = indexes.sort((a, b) => a - b).map((i) => entries[i]);
+      if (index === -1) {
+        const last = Math.max(-1, ...data.flatMap(([, map]) => Object.values(map)));
+        staticMap[path] = [data, last === -1 ? emptyParam : path.match(regexp).slice(0, last + 1)];
+      } else handlerData[index] = data;
+    }
+    return [
+      regexp,
+      indexReplacementMap.map((i) => handlerData[i]),
+      staticMap
+    ];
+  }
+};
+
+// node_modules/hono/dist/router/smart-router/router.js
+var SmartRouter = class {
+  name = "SmartRouter";
+  #routers = [];
+  #routes = [];
+  constructor(init) {
+    this.#routers = init.routers;
+  }
+  add(method, path, handler) {
+    if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
+    this.#routes.push([
+      method,
+      path,
+      handler
+    ]);
+  }
+  match(method, path) {
+    if (!this.#routes) throw new Error("Fatal error");
+    const routers = this.#routers;
+    const routes = this.#routes;
+    const len = routers.length;
+    let i = 0;
+    let res;
+    for (; i < len; i++) {
+      const router = routers[i];
+      try {
+        for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
+        res = router.match(method, path);
+      } catch (e) {
+        if (e instanceof UnsupportedPathError) continue;
+        throw e;
+      }
+      this.match = router.match.bind(router);
+      this.#routers = [router];
+      this.#routes = void 0;
+      break;
+    }
+    if (i === len) throw new Error("Fatal error");
+    this.name = `SmartRouter + ${this.activeRouter.name}`;
+    return res;
+  }
+  get activeRouter() {
+    if (this.#routes || this.#routers.length !== 1) throw new Error("No active router has been determined yet.");
+    return this.#routers[0];
+  }
+};
+
+// node_modules/hono/dist/router/trie-router/node.js
+var emptyParams = createNullObject();
+var order = 0;
+var Node3 = class Node4 {
+  #methods = [];
+  #children = createNullObject();
+  #patterns = [];
+  #pattern;
+  #params = emptyParams;
+  insert(method, path, handler) {
+    let curNode = this;
+    const parts = splitRoutingPath(path);
+    const possibleKeys = /* @__PURE__ */ new Set();
+    let i = 0;
+    for (const p of parts) {
+      const nextP = parts[++i];
+      const pattern = getPattern(p, nextP) || (nextP === void 0 && p && p.indexOf("*") === p.length - 1 ? p : null);
+      const isParam = Array.isArray(pattern);
+      const key = isParam ? pattern[0] : pattern || p;
+      const child = curNode.#children[key] ||= new Node4();
+      if (pattern && !child.#pattern) {
+        child.#pattern = pattern;
+        curNode.#patterns.push(child);
+      }
+      curNode = child;
+      if (isParam) possibleKeys.add(pattern[1]);
+    }
+    const methodMap = createNullObject();
+    methodMap[method] = {
+      handler,
+      possibleKeys: [...possibleKeys],
+      score: ++order
+    };
+    curNode.#methods.push(methodMap);
+  }
+  #pushHandlerSets(handlerSets, node, method, nodeParams, params) {
+    for (let i = 0, len = node.#methods.length; i < len; i++) {
+      const m = node.#methods[i];
+      const handlerSet = m[method] || m["ALL"];
+      if (handlerSet) {
+        handlerSet.params = createNullObject();
+        handlerSets.push(handlerSet);
+        for (let i2 = 0, len2 = handlerSet.possibleKeys.length; i2 < len2; i2++) {
+          const key = handlerSet.possibleKeys[i2];
+          handlerSet.params[key] = params?.[key] && !i2 ? params[key] : nodeParams[key] ?? params?.[key];
+        }
+      }
+    }
+  }
+  search(method, path) {
+    const handlerSets = [];
+    this.#params = emptyParams;
+    let curNodes = [this];
+    const parts = splitPath(path);
+    const curNodesQueue = [];
+    const len = parts.length;
+    let partOffsets = null;
+    for (let i = 0; i < len; i++) {
+      const part = parts[i];
+      const isLast = i === len - 1;
+      const tempNodes = [];
+      for (let j = 0, len2 = curNodes.length; j < len2; j++) {
+        const node = curNodes[j];
+        const nextNode = node.#children[part];
+        if (nextNode) {
+          nextNode.#params = node.#params;
+          if (isLast) {
+            if (nextNode.#children["*"]) this.#pushHandlerSets(handlerSets, nextNode.#children["*"], method, node.#params);
+            this.#pushHandlerSets(handlerSets, nextNode, method, node.#params);
+          } else tempNodes.push(nextNode);
+        }
+        for (const child of node.#patterns) {
+          const pattern = child.#pattern;
+          const params = node.#params === emptyParams ? {} : { ...node.#params };
+          if (typeof pattern === "string") {
+            if (pattern === "*" || part.startsWith(pattern.slice(0, -1))) {
+              this.#pushHandlerSets(handlerSets, child, method, node.#params);
+              if (pattern === "*" && part !== "") {
+                child.#params = params;
+                tempNodes.push(child);
+              }
+            }
+            continue;
+          }
+          const [, name, matcher] = pattern;
+          if (!part && matcher === true) continue;
+          if (matcher !== true) {
+            if (!partOffsets) {
+              partOffsets = [];
+              let offset = path[0] === "/" ? 1 : 0;
+              for (let p = 0; p < len; p++) {
+                partOffsets[p] = offset;
+                offset += parts[p].length + 1;
+              }
+            }
+            const restPathString = path.slice(partOffsets[i]);
+            const m = matcher.exec(restPathString);
+            if (m) {
+              if (!Object.hasOwn(params, name)) params[name] = m[0];
+              this.#pushHandlerSets(handlerSets, child, method, node.#params, params);
+              if (m[0].length === restPathString.length && child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, node.#params, params);
+              for (const _ in child.#children) {
+                child.#params = params;
+                const componentCount = m[0].match(/\//g)?.length ?? 0;
+                (curNodesQueue[componentCount] ||= []).push(child);
+                break;
+              }
+              continue;
+            }
+          }
+          if (matcher === true || matcher.test(part)) {
+            if (!Object.hasOwn(params, name)) params[name] = part;
+            if (isLast) {
+              this.#pushHandlerSets(handlerSets, child, method, params, node.#params);
+              if (child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, params, node.#params);
+            } else {
+              child.#params = params;
+              tempNodes.push(child);
+            }
+          }
+        }
+      }
+      const shifted = curNodesQueue.shift();
+      curNodes = shifted ? tempNodes.concat(shifted) : tempNodes;
+    }
+    if (handlerSets[1]) handlerSets.sort((a, b) => {
+      return a.score - b.score;
+    });
+    return [handlerSets.map(({ handler, params }) => [handler, params])];
+  }
+};
+
+// node_modules/hono/dist/router/trie-router/router.js
+var TrieRouter = class {
+  name = "TrieRouter";
+  #node = new Node3();
+  add(method, path, handler) {
+    for (const result of checkOptionalParameter(path) || [path]) this.#node.insert(method, result, handler);
+  }
+  match(method, path) {
+    return this.#node.search(method, path);
+  }
+};
+
+// node_modules/hono/dist/hono.js
+var Hono3 = class extends Hono {
+  /**
+  * Creates an instance of the Hono class.
+  *
+  * @param options - Optional configuration options for the Hono instance.
+  */
+  constructor(options = {}) {
+    super(options);
+    this.router = options.router ?? new SmartRouter({ routers: [new RegExpRouter(), new TrieRouter()] });
+  }
+};
+
+// src/auth.ts
+var encoder = new TextEncoder();
+var decoder = new TextDecoder();
+function toBase64Url(bytes) {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fromBase64Url(input) {
+  const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((input.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function fromBase64(input) {
+  const binary = atob(input);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+async function hmacSha256(message, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  return toBase64Url(new Uint8Array(sig));
+}
+async function signValue(payload, secret, ttlSeconds = 60 * 60 * 24 * 30, purpose = "default") {
+  const exp = Math.floor(Date.now() / 1e3) + ttlSeconds;
+  const body = toBase64Url(encoder.encode(JSON.stringify({ p: purpose, v: payload, exp })));
+  const sig = await hmacSha256(body, secret);
+  return `${body}.${sig}`;
+}
+async function verifySignedValue(token, secret, expectedPurpose = "default") {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+  const expected = await hmacSha256(body, secret);
+  if (!timingSafeEqual(sig, expected)) return null;
+  try {
+    const decoded = JSON.parse(decoder.decode(fromBase64Url(body)));
+    if (decoded.p !== expectedPurpose || typeof decoded.v !== "string" || typeof decoded.exp !== "number") {
+      return null;
+    }
+    if (decoded.exp < Math.floor(Date.now() / 1e3)) return null;
+    return decoded.v;
+  } catch {
+    return null;
+  }
+}
+async function decryptFeishuPayload(encryptedBase64, encryptKey) {
+  const keyDigest = await crypto.subtle.digest("SHA-256", encoder.encode(encryptKey));
+  const aesKey = await crypto.subtle.importKey(
+    "raw",
+    keyDigest,
+    { name: "AES-CBC" },
+    false,
+    ["decrypt"]
+  );
+  const raw2 = fromBase64(encryptedBase64);
+  if (raw2.length <= 16) {
+    throw new Error("Encrypted payload too short");
+  }
+  const iv = raw2.slice(0, 16);
+  const ciphertext = raw2.slice(16);
+  const plainBuf = await crypto.subtle.decrypt({ name: "AES-CBC", iv }, aesKey, ciphertext);
+  return decoder.decode(plainBuf);
+}
+async function parseFeishuBody(rawBody, encryptKey) {
+  const parsed = JSON.parse(rawBody);
+  if (typeof parsed.encrypt === "string") {
+    if (!encryptKey) {
+      throw new Error("Received encrypted Feishu payload but FEISHU_ENCRYPT_KEY is not configured");
+    }
+    const decrypted = await decryptFeishuPayload(parsed.encrypt, encryptKey);
+    return JSON.parse(decrypted);
+  }
+  return parsed;
+}
+async function verifyFeishuSignature(headers, rawBody, encryptKey, verificationToken, maxSkewSeconds = 300) {
+  if (encryptKey) {
+    const sig = headers.get("X-Lark-Signature") || headers.get("x-lark-signature");
+    const timestamp = headers.get("X-Lark-Request-Timestamp") || headers.get("x-lark-request-timestamp");
+    const nonce = headers.get("X-Lark-Request-Nonce") || headers.get("x-lark-request-nonce");
+    if (!sig || !timestamp || !nonce) {
+      return false;
+    }
+    const tsNum = Number(timestamp);
+    const nowSec = Math.floor(Date.now() / 1e3);
+    if (!Number.isFinite(tsNum) || Math.abs(nowSec - tsNum) > maxSkewSeconds) {
+      return false;
+    }
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      encoder.encode(`${timestamp}${nonce}${encryptKey}${rawBody}`)
+    );
+    const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    return timingSafeEqual(sig.toLowerCase(), hex);
+  }
+  if (verificationToken) {
+    try {
+      const parsed = JSON.parse(rawBody);
+      const bodyToken = parsed.token ?? parsed.header?.token;
+      return typeof bodyToken === "string" && timingSafeEqual(bodyToken, verificationToken);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+var requireBearerAuth = async (c, next) => {
+  const header = c.req.header("Authorization") ?? "";
+  const expected = `Bearer ${c.env.API_TOKEN}`;
+  if (!c.env.API_TOKEN || !timingSafeEqual(header, expected)) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  await next();
+};
+
+// src/services/github_dispatch.ts
+async function triggerGithubWorkflow(env, workflowFile, inputs, fetchImpl) {
+  const doFetch = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  if (!env.GITHUB_TOKEN || !env.GITHUB_REPO) {
+    throw new Error("GITHUB_TOKEN and GITHUB_REPO are required to trigger GitHub Actions");
+  }
+  const url = `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/${workflowFile}/dispatches`;
+  const resp = await doFetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "User-Agent": "ai-papers-worker"
+    },
+    body: JSON.stringify({
+      ref: "main",
+      inputs
+    })
+  });
+  if (!resp.ok) {
+    const detail = await resp.text();
+    throw new Error(`GitHub dispatch failed (${resp.status}): ${detail}`);
+  }
+}
+
+// src/types.ts
+var ARXIV_MODERN_RE = /(?<!\d)(\d{4}\.\d{4,5})(?:v\d+)?(?=$|[^0-9A-Za-z])/;
+var ARXIV_LEGACY_RE = /(?:^|\/|arxiv:)([a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?(?=$|[^0-9A-Za-z])/i;
+var URL_PROTO_RE = /^https?:\/\//i;
+var ARXIV_HOST_RE = /^https?:\/\/(?:www\.|export\.)?arxiv\.org\//i;
+function normalizeArxivId(raw2) {
+  const text = raw2.trim();
+  if (!text) {
+    throw new Error("Empty arXiv identifier");
+  }
+  if (URL_PROTO_RE.test(text) && !ARXIV_HOST_RE.test(text)) {
+    throw new Error(`Unsupported non-arXiv URL: ${raw2}`);
+  }
+  const cleaned = text.replace(/\.pdf(?:\?.*)?$/i, "").split("?")[0].split("#")[0].replace(/\/+$/, "");
+  const modern = ARXIV_MODERN_RE.exec(cleaned);
+  if (modern) return modern[1];
+  const legacy = ARXIV_LEGACY_RE.exec(cleaned);
+  if (legacy) return legacy[1];
+  throw new Error(`Invalid arXiv identifier: ${raw2}`);
+}
+function slugifyInterestId(name) {
+  const ascii = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (ascii.length >= 2) return ascii.slice(0, 40);
+  let hash = 2166136261;
+  for (let i = 0; i < name.length; i++) {
+    hash ^= name.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `topic-${(hash >>> 0).toString(16)}`;
+}
+function serializeInterest(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    categories: JSON.parse(row.categories_json),
+    keywords: JSON.parse(row.keywords_json),
+    weight: row.weight,
+    status: row.status,
+    source: row.source,
+    updated_at: row.updated_at
+  };
+}
+
+// src/routes/candidates.ts
+var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function serializeCandidate(row) {
+  return {
+    id: row.id,
+    batch_date: row.batch_date,
+    arxiv_id: row.arxiv_id,
+    title: row.title,
+    authors: JSON.parse(row.authors_json),
+    abstract: row.abstract,
+    primary_topic: row.primary_topic,
+    hf_upvotes: row.hf_upvotes,
+    score: row.score,
+    reason_zh: row.reason_zh,
+    status: row.status,
+    selected_by: row.selected_by,
+    created_at: row.created_at
+  };
+}
+function createCandidatesRouter(options = {}) {
+  const router = new Hono3();
+  const fetchImpl = options.fetchImpl;
+  router.get("/", async (c) => {
+    const batchDate = c.req.query("date");
+    if (batchDate && !DATE_RE.test(batchDate)) {
+      return c.json({ error: "Field 'date' must match YYYY-MM-DD" }, 400);
+    }
+    const stmt = batchDate ? c.env.DB.prepare(
+      "SELECT * FROM candidates WHERE batch_date = ? ORDER BY score DESC, id ASC"
+    ).bind(batchDate) : c.env.DB.prepare(
+      "SELECT * FROM candidates ORDER BY batch_date DESC, score DESC LIMIT 50"
+    );
+    const { results } = await stmt.all();
+    return c.json({ candidates: results.map(serializeCandidate) });
+  });
+  router.post("/ingest", async (c) => {
+    const body = await c.req.json();
+    if (!body.batch_date || !DATE_RE.test(body.batch_date) || !Array.isArray(body.candidates)) {
+      return c.json(
+        { error: "Valid 'batch_date' (YYYY-MM-DD) and 'candidates' array are required" },
+        400
+      );
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    let upserted = 0;
+    for (const item of body.candidates) {
+      let arxivId;
+      try {
+        arxivId = normalizeArxivId(item.arxiv_id);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
+      await c.env.DB.prepare(
+        `INSERT INTO candidates (
+           batch_date, arxiv_id, title, authors_json, abstract,
+           primary_topic, hf_upvotes, score, reason_zh, status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(batch_date, arxiv_id) DO UPDATE SET
+           title = excluded.title,
+           authors_json = excluded.authors_json,
+           abstract = excluded.abstract,
+           primary_topic = excluded.primary_topic,
+           hf_upvotes = excluded.hf_upvotes,
+           score = excluded.score,
+           reason_zh = excluded.reason_zh`
+      ).bind(
+        body.batch_date,
+        arxivId,
+        item.title,
+        JSON.stringify(item.authors ?? []),
+        item.abstract ?? "",
+        item.primary_topic ?? "\u5176\u4ED6",
+        item.hf_upvotes ?? 0,
+        item.score ?? 0,
+        item.reason_zh ?? "",
+        item.status ?? "pending",
+        now
+      ).run();
+      upserted++;
+    }
+    return c.json({ batch_date: body.batch_date, upserted });
+  });
+  router.post("/select", async (c) => {
+    const body = await c.req.json();
+    if (!body.batch_date || !DATE_RE.test(body.batch_date)) {
+      return c.json({ error: "Field 'batch_date' must match YYYY-MM-DD" }, 400);
+    }
+    const operator = body.operator || "api";
+    let selected = 0;
+    let rejected = 0;
+    for (const raw2 of body.select_arxiv_ids ?? []) {
+      let arxivId;
+      try {
+        arxivId = normalizeArxivId(raw2);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
+      const res = await c.env.DB.prepare(
+        "UPDATE candidates SET status = 'selected', selected_by = ? WHERE batch_date = ? AND arxiv_id = ?"
+      ).bind(operator, body.batch_date, arxivId).run();
+      selected += Number(res.meta.changes ?? 0);
+    }
+    for (const raw2 of body.reject_arxiv_ids ?? []) {
+      let arxivId;
+      try {
+        arxivId = normalizeArxivId(raw2);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
+      const res = await c.env.DB.prepare(
+        "UPDATE candidates SET status = 'rejected', selected_by = ? WHERE batch_date = ? AND arxiv_id = ?"
+      ).bind(operator, body.batch_date, arxivId).run();
+      rejected += Number(res.meta.changes ?? 0);
+    }
+    let triggered = false;
+    if (body.trigger_now) {
+      await triggerGithubWorkflow(
+        c.env,
+        "daily-papers.yml",
+        { date: body.batch_date, from_candidates: "true" },
+        fetchImpl
+      );
+      triggered = true;
+    }
+    return c.json({ batch_date: body.batch_date, selected, rejected, triggered });
+  });
+  return router;
+}
+
+// src/services/card_builder.ts
+function trackingUrl(workerBaseUrl, paperId) {
+  return `${workerBaseUrl.replace(/\/+$/, "")}/r/${encodeURIComponent(paperId)}?src=feishu`;
+}
+function buildDailyCard(batchDate, papers, workerBaseUrl, siteBaseUrl) {
+  const topics = Array.from(new Set(papers.map((p) => p.topic)));
+  const elements = [
+    {
+      tag: "markdown",
+      content: `\u8986\u76D6\u65B9\u5411\uFF1A${topics.map((t) => `\`${t}\``).join(" ")}  \xB7  \u5171 **${papers.length}** \u7BC7\u7CBE\u9009`
+    }
+  ];
+  papers.forEach((paper, idx) => {
+    elements.push({ tag: "hr" });
+    elements.push({
+      tag: "markdown",
+      content: `**#${idx + 1} [${paper.topic}] ${paper.title_zh}**
+${paper.summary_short}`
+    });
+    elements.push({
+      tag: "column_set",
+      flex_mode: "none",
+      columns: [
+        {
+          tag: "column",
+          width: "auto",
+          elements: [
+            {
+              tag: "button",
+              text: { tag: "plain_text", content: `\u{1F4D6} \u9605\u8BFB\u89E3\u8BFB (${paper.open_users})` },
+              type: "primary",
+              size: "small",
+              behaviors: [{ type: "open_url", default_url: trackingUrl(workerBaseUrl, paper.paper_id) }]
+            }
+          ]
+        },
+        {
+          tag: "column",
+          width: "auto",
+          elements: [
+            {
+              tag: "button",
+              text: { tag: "plain_text", content: `\u2705 \u7CBE\u8BFB (${paper.finish_users})` },
+              type: "default",
+              size: "small",
+              behaviors: [
+                {
+                  type: "callback",
+                  value: {
+                    type: "toggle_finish",
+                    paper_id: paper.paper_id,
+                    card_mode: "daily",
+                    batch_date: batchDate
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          tag: "column",
+          width: "auto",
+          elements: [
+            {
+              tag: "button",
+              text: { tag: "plain_text", content: `\u{1F44D} \u63A8\u8350 (${paper.upvotes})` },
+              type: "default",
+              size: "small",
+              behaviors: [
+                {
+                  type: "callback",
+                  value: {
+                    type: "toggle_upvote",
+                    paper_id: paper.paper_id,
+                    card_mode: "daily",
+                    batch_date: batchDate
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    });
+  });
+  elements.push({ tag: "hr" });
+  elements.push({
+    tag: "column_set",
+    flex_mode: "none",
+    columns: [
+      {
+        tag: "column",
+        width: "auto",
+        elements: [
+          {
+            tag: "button",
+            text: { tag: "plain_text", content: "\u{1F4CA} \u672C\u5468\u9605\u8BFB\u699C" },
+            type: "default",
+            size: "small",
+            behaviors: [{ type: "callback", value: { type: "show_leaderboard" } }]
+          }
+        ]
+      },
+      {
+        tag: "column",
+        width: "auto",
+        elements: [
+          {
+            tag: "button",
+            text: { tag: "plain_text", content: "\u{1F310} \u6253\u5F00\u5B8C\u6574\u8BBA\u6587\u7AD9" },
+            type: "default",
+            size: "small",
+            behaviors: [{ type: "open_url", default_url: siteBaseUrl }]
+          }
+        ]
+      }
+    ]
+  });
+  return {
+    schema: "2.0",
+    config: { wide_screen_mode: true },
+    header: {
+      template: "blue",
+      title: {
+        tag: "plain_text",
+        content: `\u{1F4DA} \u4ECA\u65E5 AI \u8BBA\u6587\u7CBE\u9009 Top ${papers.length} \xB7 ${batchDate}`
+      }
+    },
+    body: { elements }
+  };
+}
+function buildSinglePaperCard(paper, workerBaseUrl, siteBaseUrl) {
+  return {
+    schema: "2.0",
+    config: { wide_screen_mode: true },
+    header: {
+      template: "turquoise",
+      title: {
+        tag: "plain_text",
+        content: `\u{1F4C4} \u8BBA\u6587\u7CBE\u9009\u89E3\u8BFB \xB7 ${paper.topic}`
+      }
+    },
+    body: {
+      elements: [
+        {
+          tag: "markdown",
+          content: `**${paper.title_zh}**
+*${paper.title}*
+
+${paper.summary_short}
+
+\u6765\u6E90\uFF1A${paper.submitted_by ? `\u56E2\u961F\u6210\u5458\u63A8\u8350 (${paper.submitted_by})` : "\u624B\u52A8\u63D0\u4EA4"}`
+        },
+        { tag: "hr" },
+        {
+          tag: "column_set",
+          flex_mode: "none",
+          columns: [
+            {
+              tag: "column",
+              width: "auto",
+              elements: [
+                {
+                  tag: "button",
+                  text: { tag: "plain_text", content: `\u{1F4D6} \u9605\u8BFB\u89E3\u8BFB (${paper.open_users})` },
+                  type: "primary",
+                  size: "small",
+                  behaviors: [
+                    { type: "open_url", default_url: trackingUrl(workerBaseUrl, paper.paper_id) }
+                  ]
+                }
+              ]
+            },
+            {
+              tag: "column",
+              width: "auto",
+              elements: [
+                {
+                  tag: "button",
+                  text: { tag: "plain_text", content: `\u2705 \u7CBE\u8BFB (${paper.finish_users})` },
+                  type: "default",
+                  size: "small",
+                  behaviors: [
+                    {
+                      type: "callback",
+                      value: {
+                        type: "toggle_finish",
+                        paper_id: paper.paper_id,
+                        card_mode: "single"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              tag: "column",
+              width: "auto",
+              elements: [
+                {
+                  tag: "button",
+                  text: { tag: "plain_text", content: `\u{1F44D} \u63A8\u8350 (${paper.upvotes})` },
+                  type: "default",
+                  size: "small",
+                  behaviors: [
+                    {
+                      type: "callback",
+                      value: {
+                        type: "toggle_upvote",
+                        paper_id: paper.paper_id,
+                        card_mode: "single"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              tag: "column",
+              width: "auto",
+              elements: [
+                {
+                  tag: "button",
+                  text: { tag: "plain_text", content: "\u{1F310} \u8BBA\u6587\u7AD9" },
+                  type: "default",
+                  size: "small",
+                  behaviors: [{ type: "open_url", default_url: siteBaseUrl }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  };
+}
+
+// src/services/feishu_api.ts
+var FEISHU_BASE = "https://open.feishu.cn/open-apis";
+var FeishuClient = class {
+  constructor(env, fetchImpl) {
+    this.env = env;
+    this.fetchImpl = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  }
+  cachedTenantToken = null;
+  fetchImpl;
+  async getAppAndTenantToken() {
+    const resp = await this.fetchImpl(`${FEISHU_BASE}/auth/v3/app_access_token/internal`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        app_id: this.env.FEISHU_APP_ID,
+        app_secret: this.env.FEISHU_APP_SECRET
+      })
+    });
+    if (!resp.ok) {
+      throw new Error(`Feishu app_access_token failed (${resp.status})`);
+    }
+    const data = await resp.json();
+    if (data.code !== 0 || !data.app_access_token || !data.tenant_access_token) {
+      throw new Error(`Feishu token error: ${data.msg || data.code}`);
+    }
+    this.cachedTenantToken = {
+      token: data.tenant_access_token,
+      expiresAt: Date.now() + Math.max((data.expire ?? 7200) - 120, 60) * 1e3
+    };
+    return { appToken: data.app_access_token, tenantToken: data.tenant_access_token };
+  }
+  async getTenantAccessToken() {
+    if (this.cachedTenantToken && Date.now() < this.cachedTenantToken.expiresAt) {
+      return this.cachedTenantToken.token;
+    }
+    const { tenantToken } = await this.getAppAndTenantToken();
+    return tenantToken;
+  }
+  async exchangeOAuthCode(code) {
+    const { appToken } = await this.getAppAndTenantToken();
+    const resp = await this.fetchImpl(`${FEISHU_BASE}/authen/v1/oidc/access_token`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${appToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ grant_type: "authorization_code", code })
+    });
+    if (!resp.ok) {
+      throw new Error(`Feishu OAuth code exchange failed (${resp.status})`);
+    }
+    const data = await resp.json();
+    if (data.code !== 0 || !data.data?.access_token) {
+      throw new Error(`Feishu OAuth exchange error: ${data.msg || data.code}`);
+    }
+    return data.data.access_token;
+  }
+  async getUserInfo(userAccessToken) {
+    const resp = await this.fetchImpl(`${FEISHU_BASE}/authen/v1/user_info`, {
+      headers: { Authorization: `Bearer ${userAccessToken}` }
+    });
+    if (!resp.ok) {
+      throw new Error(`Feishu user_info failed (${resp.status})`);
+    }
+    const data = await resp.json();
+    if (data.code !== 0 || !data.data?.open_id) {
+      throw new Error(`Feishu user_info error: ${data.msg || data.code}`);
+    }
+    return {
+      open_id: data.data.open_id,
+      name: data.data.name || data.data.open_id,
+      avatar_url: data.data.avatar_url
+    };
+  }
+  async getContactUser(openId) {
+    try {
+      const token = await this.getTenantAccessToken();
+      const resp = await this.fetchImpl(
+        `${FEISHU_BASE}/contact/v3/users/${encodeURIComponent(openId)}?user_id_type=open_id`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      if (data.code !== 0 || !data.data?.user?.name) return null;
+      return {
+        open_id: openId,
+        name: data.data.user.name,
+        avatar_url: data.data.user.avatar?.avatar_72
+      };
+    } catch {
+      return null;
+    }
+  }
+  async sendCardMessage(chatId, card) {
+    const token = await this.getTenantAccessToken();
+    const resp = await this.fetchImpl(`${FEISHU_BASE}/im/v1/messages?receive_id_type=chat_id`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        receive_id: chatId,
+        msg_type: "interactive",
+        content: JSON.stringify(card)
+      })
+    });
+    if (!resp.ok) {
+      throw new Error(`Feishu sendCardMessage failed (${resp.status}): ${await resp.text()}`);
+    }
+    const data = await resp.json();
+    if (data.code !== 0) {
+      throw new Error(`Feishu sendCardMessage error: ${data.msg || data.code}`);
+    }
+    return data.data?.message_id ?? "";
+  }
+  async replyMessage(messageId, content, msgType = "text") {
+    const token = await this.getTenantAccessToken();
+    const resp = await this.fetchImpl(`${FEISHU_BASE}/im/v1/messages/${messageId}/reply`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        msg_type: msgType,
+        content: JSON.stringify(content)
+      })
+    });
+    if (!resp.ok) {
+      throw new Error(`Feishu replyMessage failed (${resp.status}): ${await resp.text()}`);
+    }
+  }
+  async bitableRequest(path, init = {}, maxRetries = 3) {
+    const token = await this.getTenantAccessToken();
+    let attempt = 0;
+    while (true) {
+      const resp = await this.fetchImpl(`${FEISHU_BASE}${path}`, {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          ...init.headers || {}
+        }
+      });
+      if (resp.status === 429 && attempt < maxRetries) {
+        attempt++;
+        const delayMs = Math.min(50 * 2 ** (attempt - 1), 1e3);
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+      if (!resp.ok) {
+        throw new Error(`Feishu bitable API failed (${resp.status}): ${await resp.text()}`);
+      }
+      const data = await resp.json();
+      if (data.code !== 0) {
+        throw new Error(`Feishu bitable error (${data.code}): ${data.msg || ""}`);
+      }
+      return data.data;
+    }
+  }
+};
+
+// src/services/leaderboard.ts
+function periodStartIso(period) {
+  if (period === "all") return null;
+  const days = period === "week" ? 7 : 30;
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1e3).toISOString();
+}
+async function getLeaderboard(db, period = "week", hotLimit = 5) {
+  const since = periodStartIso(period);
+  const timeClause = since ? "AND r.first_at >= ?" : "";
+  const userSql = `
+    SELECT
+      r.open_id AS open_id,
+      COALESCE(u.name, r.open_id) AS name,
+      SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END) AS open_papers,
+      SUM(CASE WHEN r.event_type = 'finish' THEN 1 ELSE 0 END) AS finish_papers,
+      SUM(CASE WHEN r.event_type = 'upvote' THEN 1 ELSE 0 END) AS upvotes
+    FROM read_events r
+    LEFT JOIN users u ON u.open_id = r.open_id
+    WHERE r.open_id != 'anonymous' ${timeClause}
+    GROUP BY r.open_id
+    ORDER BY (SUM(CASE WHEN r.event_type = 'finish' THEN 1 ELSE 0 END) * 2 + SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END)) DESC,
+             open_papers DESC
+    LIMIT 10
+  `;
+  const userStmt = db.prepare(userSql);
+  const { results: userRows } = await (since ? userStmt.bind(since) : userStmt).all();
+  const users = userRows.map((row) => {
+    const openPapers = Number(row.open_papers ?? 0);
+    const finishPapers = Number(row.finish_papers ?? 0);
+    const upvotes = Number(row.upvotes ?? 0);
+    return {
+      open_id: row.open_id,
+      name: row.name,
+      open_papers: openPapers,
+      finish_papers: finishPapers,
+      upvotes,
+      score: finishPapers * 2 + openPapers
+    };
+  });
+  const safeHotLimit = Math.min(Math.max(Math.trunc(hotLimit), 1), 50);
+  const hotSql = `
+    SELECT
+      p.paper_id,
+      p.title_zh,
+      p.topic,
+      p.site_url,
+      p.summary_short,
+      SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END) AS open_users,
+      SUM(CASE WHEN r.event_type = 'finish' THEN 1 ELSE 0 END) AS finish_users,
+      SUM(CASE WHEN r.event_type = 'upvote' THEN 1 ELSE 0 END) AS upvotes
+    FROM papers p
+    JOIN read_events r ON r.paper_id = p.paper_id
+    WHERE 1 = 1 ${timeClause}
+    GROUP BY p.paper_id
+    ORDER BY open_users DESC, finish_users DESC, upvotes DESC
+    LIMIT ?
+  `;
+  const hotStmt = db.prepare(hotSql);
+  const { results: hotRows } = await (since ? hotStmt.bind(since, safeHotLimit) : hotStmt.bind(safeHotLimit)).all();
+  const hot_papers = hotRows.map((r) => ({
+    ...r,
+    open_users: Number(r.open_users ?? 0),
+    finish_users: Number(r.finish_users ?? 0),
+    upvotes: Number(r.upvotes ?? 0)
+  }));
+  return { period, since, users, hot_papers };
+}
+async function getUserStats(db, openId) {
+  const userRow = await db.prepare("SELECT name FROM users WHERE open_id = ?").bind(openId).first();
+  const counts = await db.prepare(
+    `SELECT
+         COALESCE(SUM(CASE WHEN event_type = 'open' THEN 1 ELSE 0 END), 0) AS open_papers,
+         COALESCE(SUM(CASE WHEN event_type = 'finish' THEN 1 ELSE 0 END), 0) AS finish_papers,
+         COALESCE(SUM(CASE WHEN event_type = 'upvote' THEN 1 ELSE 0 END), 0) AS upvotes
+       FROM read_events
+       WHERE open_id = ?`
+  ).bind(openId).first();
+  const fav = await db.prepare(
+    `SELECT p.topic, COUNT(*) AS cnt
+       FROM read_events r
+       JOIN papers p ON p.paper_id = r.paper_id
+       WHERE r.open_id = ? AND r.event_type IN ('open', 'finish')
+       GROUP BY p.topic
+       ORDER BY cnt DESC
+       LIMIT 1`
+  ).bind(openId).first();
+  const { results: recent } = await db.prepare(
+    `SELECT p.paper_id, p.title_zh, p.topic, p.site_url, MAX(r.last_at) AS last_at
+       FROM read_events r
+       JOIN papers p ON p.paper_id = r.paper_id
+       WHERE r.open_id = ?
+       GROUP BY p.paper_id
+       ORDER BY last_at DESC
+       LIMIT 10`
+  ).bind(openId).all();
+  return {
+    open_id: openId,
+    name: userRow?.name ?? openId,
+    open_papers: Number(counts?.open_papers ?? 0),
+    finish_papers: Number(counts?.finish_papers ?? 0),
+    upvotes: Number(counts?.upvotes ?? 0),
+    favorite_topic: fav?.topic ?? "\u6682\u65E0",
+    recent_papers: recent
+  };
+}
+function buildWeeklyLeaderboardCard(data, suggestedInterests, siteBaseUrl) {
+  const rankLines = data.users.length ? data.users.map(
+    (u, idx) => `${idx + 1}. **${u.name}** \u2014 \u6D4F\u89C8 ${u.open_papers} \u7BC7 | \u7CBE\u8BFB ${u.finish_papers} \u7BC7\uFF08\u79EF\u5206 ${u.score}\uFF09`
+  ).join("\n") : "\u672C\u5468\u6682\u65E0\u4E2A\u4EBA\u9605\u8BFB\u8BB0\u5F55\uFF0C\u70B9\u51FB\u8BBA\u6587\u94FE\u63A5\u5373\u53EF\u81EA\u52A8\u7EDF\u8BA1\uFF01";
+  const hotLines = data.hot_papers.length ? data.hot_papers.map(
+    (p, idx) => `${idx + 1}. [${p.topic}] [${p.title_zh}](${p.site_url}) \u2014 ${p.open_users} \u4EBA\u6D4F\u89C8 / ${p.finish_users} \u4EBA\u7CBE\u8BFB`
+  ).join("\n") : "\u6682\u65E0\u70ED\u95E8\u8BBA\u6587\u6570\u636E\u3002";
+  const elements = [
+    {
+      tag: "markdown",
+      content: `**\u{1F3C6} \u4E2A\u4EBA\u9605\u8BFB\u699C Top 10**
+${rankLines}`
+    },
+    { tag: "hr" },
+    {
+      tag: "markdown",
+      content: `**\u{1F525} \u6700\u53D7\u6B22\u8FCE\u8BBA\u6587 Top 5**
+${hotLines}`
+    }
+  ];
+  if (suggestedInterests.length > 0) {
+    elements.push({ tag: "hr" });
+    elements.push({
+      tag: "markdown",
+      content: "**\u{1F331} \u81EA\u52A8\u53D1\u73B0\u7684\u6F5C\u529B\u7814\u7A76\u65B9\u5411\uFF08\u70B9\u51FB\u4E00\u952E\u542F\u7528\uFF09**"
+    });
+    for (const topic of suggestedInterests.slice(0, 3)) {
+      elements.push({
+        tag: "column_set",
+        flex_mode: "none",
+        columns: [
+          {
+            tag: "column",
+            width: "weighted",
+            weight: 3,
+            elements: [
+              {
+                tag: "markdown",
+                content: `**${topic.name}**\uFF08\u5173\u952E\u8BCD\uFF1A${topic.keywords.slice(0, 5).join(", ")}\uFF09`
+              }
+            ]
+          },
+          {
+            tag: "column",
+            width: "weighted",
+            weight: 1,
+            elements: [
+              {
+                tag: "button",
+                text: { tag: "plain_text", content: "\u2795 \u542F\u7528\u65B9\u5411" },
+                type: "primary",
+                size: "small",
+                behaviors: [
+                  {
+                    type: "callback",
+                    value: { type: "approve_interest", interest_id: topic.id }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      });
+    }
+  }
+  elements.push({ tag: "hr" });
+  elements.push({
+    tag: "button",
+    text: { tag: "plain_text", content: "\u{1F310} \u6253\u5F00\u8BBA\u6587\u9605\u8BFB\u7AD9" },
+    type: "default",
+    behaviors: [{ type: "open_url", default_url: siteBaseUrl }]
+  });
+  return {
+    schema: "2.0",
+    config: { wide_screen_mode: true },
+    header: {
+      template: "indigo",
+      title: {
+        tag: "plain_text",
+        content: `\u{1F4CA} AI \u8BBA\u6587\u9605\u8BFB\u699C\uFF08${data.period === "week" ? "\u672C\u5468" : data.period === "month" ? "\u672C\u6708" : "\u603B\u699C"}\uFF09`
+      }
+    },
+    body: { elements }
+  };
+}
+
+// src/routes/papers.ts
+async function submitPaperRequest(db, env, payload, fetchImpl) {
+  const arxivId = normalizeArxivId(payload.arxiv_url_or_id);
+  const existing = await db.prepare("SELECT paper_id FROM papers WHERE arxiv_id = ?").bind(arxivId).first();
+  if (existing) {
+    return {
+      accepted: false,
+      arxiv_id: arxivId,
+      status: "already_published",
+      paper_id: existing.paper_id
+    };
+  }
+  await triggerGithubWorkflow(
+    env,
+    "submit-paper.yml",
+    {
+      arxiv_id: arxivId,
+      topic: payload.topic ?? "",
+      submitted_by: payload.submitted_by ?? "api",
+      push_feishu: payload.push_feishu === false ? "false" : "true"
+    },
+    fetchImpl
+  );
+  return {
+    accepted: true,
+    arxiv_id: arxivId,
+    status: "queued"
+  };
+}
+async function queryPaperByIdWithStats(db, paperId) {
+  const row = await db.prepare(
+    `SELECT
+         p.*,
+         COALESCE(SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END), 0) AS open_users,
+         COALESCE(SUM(CASE WHEN r.event_type = 'finish' THEN 1 ELSE 0 END), 0) AS finish_users,
+         COALESCE(SUM(CASE WHEN r.event_type = 'upvote' THEN 1 ELSE 0 END), 0) AS upvotes
+       FROM papers p
+       LEFT JOIN read_events r ON r.paper_id = p.paper_id
+       WHERE p.paper_id = ?
+       GROUP BY p.paper_id`
+  ).bind(paperId).first();
+  if (!row) return null;
+  return {
+    ...row,
+    open_users: Number(row.open_users ?? 0),
+    finish_users: Number(row.finish_users ?? 0),
+    upvotes: Number(row.upvotes ?? 0)
+  };
+}
+async function queryPapersWithStats(db, filters = {}) {
+  const clauses = [];
+  const params = [];
+  if (filters.date) {
+    clauses.push("p.published_date = ?");
+    params.push(filters.date);
+  }
+  if (filters.topic) {
+    clauses.push("p.topic = ?");
+    params.push(filters.topic);
+  }
+  if (filters.source_type) {
+    clauses.push("p.source_type = ?");
+    params.push(filters.source_type);
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const rawLimit = Number.isFinite(filters.limit) ? Number(filters.limit) : 50;
+  const rawOffset = Number.isFinite(filters.offset) ? Number(filters.offset) : 0;
+  const limit = Math.min(Math.max(Math.trunc(rawLimit), 1), 200);
+  const offset = Math.max(Math.trunc(rawOffset), 0);
+  const sql = `
+    SELECT
+      p.*,
+      COALESCE(SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END), 0) AS open_users,
+      COALESCE(SUM(CASE WHEN r.event_type = 'finish' THEN 1 ELSE 0 END), 0) AS finish_users,
+      COALESCE(SUM(CASE WHEN r.event_type = 'upvote' THEN 1 ELSE 0 END), 0) AS upvotes
+    FROM papers p
+    LEFT JOIN read_events r ON r.paper_id = p.paper_id
+    ${where}
+    GROUP BY p.paper_id
+    ORDER BY p.published_date DESC, p.paper_id ASC
+    LIMIT ? OFFSET ?
+  `;
+  const { results } = await db.prepare(sql).bind(...params, limit, offset).all();
+  return results.map((r) => ({
+    ...r,
+    open_users: Number(r.open_users ?? 0),
+    finish_users: Number(r.finish_users ?? 0),
+    upvotes: Number(r.upvotes ?? 0)
+  }));
+}
+function createPapersRouter(options = {}) {
+  const router = new Hono3();
+  const fetchImpl = options.fetchImpl;
+  router.get("/", async (c) => {
+    const date = c.req.query("date");
+    const topic = c.req.query("topic");
+    const sourceType = c.req.query("source_type");
+    const limitParam = c.req.query("limit");
+    const offsetParam = c.req.query("offset");
+    const limit = limitParam !== void 0 ? Number(limitParam) : 50;
+    const offset = offsetParam !== void 0 ? Number(offsetParam) : 0;
+    if (!Number.isFinite(limit) || !Number.isFinite(offset)) {
+      return c.json({ error: "Query parameters 'limit' and 'offset' must be numbers" }, 400);
+    }
+    const papers = await queryPapersWithStats(c.env.DB, {
+      date,
+      topic,
+      source_type: sourceType,
+      limit,
+      offset
+    });
+    return c.json({ papers });
+  });
+  router.post("/ingest", async (c) => {
+    const body = await c.req.json();
+    if (!Array.isArray(body.papers)) {
+      return c.json({ error: "Field 'papers' array is required" }, 400);
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    let upserted = 0;
+    for (const p of body.papers) {
+      let arxivId;
+      try {
+        arxivId = normalizeArxivId(p.arxiv_id);
+      } catch (err) {
+        return c.json({ error: err instanceof Error ? err.message : "Invalid arxiv_id" }, 400);
+      }
+      await c.env.DB.prepare(
+        `INSERT INTO papers (
+           paper_id, arxiv_id, title, title_zh, topic, published_date,
+           site_url, arxiv_url, summary_short, source_type, submitted_by,
+           feishu_message_id, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(arxiv_id) DO UPDATE SET
+           title = excluded.title,
+           title_zh = excluded.title_zh,
+           topic = excluded.topic,
+           site_url = excluded.site_url,
+           summary_short = excluded.summary_short,
+           feishu_message_id = COALESCE(excluded.feishu_message_id, papers.feishu_message_id)`
+      ).bind(
+        p.paper_id,
+        arxivId,
+        p.title,
+        p.title_zh ?? p.title,
+        p.topic ?? "\u5176\u4ED6",
+        p.published_date ?? now.slice(0, 10),
+        p.site_url ?? "",
+        p.arxiv_url ?? `https://arxiv.org/abs/${arxivId}`,
+        p.summary_short ?? "",
+        p.source_type ?? "auto",
+        p.submitted_by ?? null,
+        p.feishu_message_id ?? null,
+        now
+      ).run();
+      await c.env.DB.prepare(
+        "UPDATE candidates SET status = 'published' WHERE arxiv_id = ? AND batch_date = ?"
+      ).bind(arxivId, p.published_date ?? now.slice(0, 10)).run();
+      upserted++;
+    }
+    return c.json({ upserted });
+  });
+  router.post("/submit", async (c) => {
+    const body = await c.req.json();
+    if (!body.arxiv_url_or_id) {
+      return c.json({ error: "Field 'arxiv_url_or_id' is required" }, 400);
+    }
+    try {
+      const result = await submitPaperRequest(
+        c.env.DB,
+        c.env,
+        {
+          arxiv_url_or_id: body.arxiv_url_or_id,
+          topic: body.topic,
+          submitted_by: body.submitted_by,
+          push_feishu: body.push_feishu
+        },
+        fetchImpl
+      );
+      return c.json(result, result.accepted ? 202 : 200);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Invalid request";
+      return c.json({ error: message }, 400);
+    }
+  });
+  return router;
+}
+
+// src/routes/feishu_card.ts
+async function toggleReadEvent(db, paperId, openId, eventType) {
+  const del = await db.prepare(
+    "DELETE FROM read_events WHERE paper_id = ? AND open_id = ? AND event_type = ?"
+  ).bind(paperId, openId, eventType).run();
+  if (Number(del.meta.changes ?? 0) > 0) {
+    return false;
+  }
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  await db.prepare(
+    `INSERT OR IGNORE INTO read_events (paper_id, open_id, event_type, source, hit_count, first_at, last_at)
+       VALUES (?, ?, ?, 'feishu', 1, ?, ?)`
+  ).bind(paperId, openId, eventType, now, now).run();
+  return true;
+}
+function createFeishuCardRouter(options = {}) {
+  const router = new Hono3();
+  const fetchImpl = options.fetchImpl;
+  router.post("/", async (c) => {
+    const rawBody = await c.req.text();
+    const valid = await verifyFeishuSignature(
+      c.req.raw.headers,
+      rawBody,
+      c.env.FEISHU_ENCRYPT_KEY,
+      c.env.FEISHU_VERIFICATION_TOKEN
+    );
+    if (!valid) {
+      return c.json({ error: "Invalid Feishu signature" }, 401);
+    }
+    let body;
+    try {
+      body = await parseFeishuBody(rawBody, c.env.FEISHU_ENCRYPT_KEY);
+    } catch {
+      return c.json({ error: "Invalid encrypted payload" }, 400);
+    }
+    if (body.type === "url_verification" && body.challenge) {
+      return c.json({ challenge: body.challenge });
+    }
+    const openId = body.event?.operator?.open_id || body.open_id || "unknown";
+    const value = body.event?.action?.value || body.action?.value || {};
+    const actionType = value.type;
+    if (actionType === "toggle_finish" || actionType === "toggle_upvote") {
+      const paperId = value.paper_id;
+      if (!paperId) {
+        return c.json({ toast: { type: "error", content: "\u7F3A\u5C11\u8BBA\u6587 ID" } });
+      }
+      const eventType = actionType === "toggle_finish" ? "finish" : "upvote";
+      const added = await toggleReadEvent(c.env.DB, paperId, openId, eventType);
+      const toastMsg = eventType === "finish" ? added ? "\u2705 \u5DF2\u6807\u8BB0\u7CBE\u8BFB" : "\u5DF2\u53D6\u6D88\u7CBE\u8BFB\u6807\u8BB0" : added ? "\u{1F44D} \u5DF2\u63A8\u8350\u8BE5\u8BBA\u6587" : "\u5DF2\u53D6\u6D88\u63A8\u8350";
+      let updatedCard;
+      if (value.card_mode === "daily" && value.batch_date) {
+        const papers = await queryPapersWithStats(c.env.DB, {
+          date: value.batch_date,
+          source_type: "auto",
+          limit: 20
+        });
+        updatedCard = buildDailyCard(
+          value.batch_date,
+          papers,
+          c.env.WORKER_BASE_URL,
+          c.env.SITE_BASE_URL
+        );
+      } else if (value.card_mode === "single") {
+        const paper = await queryPaperByIdWithStats(c.env.DB, paperId);
+        if (paper) {
+          updatedCard = buildSinglePaperCard(paper, c.env.WORKER_BASE_URL, c.env.SITE_BASE_URL);
+        }
+      }
+      return c.json({
+        toast: { type: "success", content: toastMsg },
+        ...updatedCard ? { card: { type: "raw", data: updatedCard } } : {}
+      });
+    }
+    if (actionType === "approve_interest" && value.interest_id) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      await c.env.DB.prepare("UPDATE interests SET status = 'active', updated_at = ? WHERE id = ?").bind(now, value.interest_id).run();
+      return c.json({
+        toast: { type: "success", content: `\u5DF2\u542F\u7528\u7814\u7A76\u65B9\u5411\uFF1A${value.interest_id}` }
+      });
+    }
+    if (actionType === "select_candidate" && value.batch_date && value.arxiv_id) {
+      const cur = await c.env.DB.prepare(
+        "SELECT status FROM candidates WHERE batch_date = ? AND arxiv_id = ?"
+      ).bind(value.batch_date, value.arxiv_id).first();
+      const nextStatus = cur?.status === "selected" ? "pending" : "selected";
+      await c.env.DB.prepare(
+        "UPDATE candidates SET status = ?, selected_by = ? WHERE batch_date = ? AND arxiv_id = ?"
+      ).bind(nextStatus, openId, value.batch_date, value.arxiv_id).run();
+      return c.json({
+        toast: {
+          type: "success",
+          content: nextStatus === "selected" ? "\u5DF2\u52A0\u5165\u7CBE\u9009\u5217\u8868" : "\u5DF2\u53D6\u6D88\u9009\u4E2D"
+        }
+      });
+    }
+    if (actionType === "show_leaderboard") {
+      const lb = await getLeaderboard(c.env.DB, "week");
+      const { results: suggestedRows } = await c.env.DB.prepare(
+        "SELECT * FROM interests WHERE status = 'suggested'"
+      ).all();
+      const card = buildWeeklyLeaderboardCard(
+        lb,
+        suggestedRows.map(serializeInterest),
+        c.env.SITE_BASE_URL
+      );
+      const targetChat = body.event?.context?.open_chat_id || c.env.FEISHU_CHAT_ID;
+      if (targetChat && c.env.FEISHU_APP_ID && c.env.FEISHU_APP_SECRET) {
+        const feishu = new FeishuClient(c.env, fetchImpl);
+        const sendTask = feishu.sendCardMessage(targetChat, card).catch(() => {
+        });
+        try {
+          c.executionCtx.waitUntil(sendTask);
+        } catch {
+          await sendTask;
+        }
+      }
+      const topSummary = lb.users.length ? `\u672C\u5468\u699C\u9996\uFF1A${lb.users[0].name}\uFF08\u6D4F\u89C8 ${lb.users[0].open_papers} / \u7CBE\u8BFB ${lb.users[0].finish_papers}\uFF09\uFF0C\u5B8C\u6574\u699C\u5355\u5DF2\u53D1\u9001\u81F3\u7FA4\u804A` : "\u672C\u5468\u6682\u65E0\u9605\u8BFB\u8BB0\u5F55\uFF0C\u5B8C\u6574\u699C\u5355\u5DF2\u53D1\u9001\u81F3\u7FA4\u804A";
+      return c.json({
+        toast: { type: "info", content: topSummary }
+      });
+    }
+    return c.json({ toast: { type: "info", content: "\u64CD\u4F5C\u5DF2\u6536\u5230" } });
+  });
+  return router;
+}
+
+// src/routes/feishu_event.ts
+function stripMentions(raw2) {
+  return raw2.replace(/@_user_\d+/g, "").replace(/@\S+/g, (m) => m.startsWith("@bot") ? "" : m).trim();
+}
+function createFeishuEventRouter(options = {}) {
+  const router = new Hono3();
+  const fetchImpl = options.fetchImpl;
+  router.post("/", async (c) => {
+    const rawBody = await c.req.text();
+    const valid = await verifyFeishuSignature(
+      c.req.raw.headers,
+      rawBody,
+      c.env.FEISHU_ENCRYPT_KEY,
+      c.env.FEISHU_VERIFICATION_TOKEN
+    );
+    if (!valid) {
+      return c.json({ error: "Invalid Feishu signature" }, 401);
+    }
+    let body;
+    try {
+      body = await parseFeishuBody(rawBody, c.env.FEISHU_ENCRYPT_KEY);
+    } catch {
+      return c.json({ error: "Invalid encrypted payload" }, 400);
+    }
+    if (body.type === "url_verification" && body.challenge) {
+      return c.json({ challenge: body.challenge });
+    }
+    const eventId = body.header?.event_id;
+    if (eventId) {
+      const ins = await c.env.DB.prepare(
+        "INSERT OR IGNORE INTO processed_events (event_id, processed_at) VALUES (?, ?)"
+      ).bind(eventId, (/* @__PURE__ */ new Date()).toISOString()).run();
+      if (Number(ins.meta.changes ?? 0) === 0) {
+        return c.json({ ok: true, duplicate: true });
+      }
+    }
+    if (body.header?.event_type !== "im.message.receive_v1") {
+      return c.json({ ok: true });
+    }
+    const messageId = body.event?.message?.message_id;
+    const senderId = body.event?.sender?.sender_id?.open_id || "unknown";
+    if (!messageId) return c.json({ ok: true });
+    let rawText = "";
+    try {
+      const contentObj = JSON.parse(body.event?.message?.content || "{}");
+      rawText = contentObj.text || "";
+    } catch {
+      rawText = "";
+    }
+    const cmd = stripMentions(rawText);
+    const feishu = new FeishuClient(c.env, fetchImpl);
+    const handleCommand = async () => {
+      if (cmd.startsWith("/add ")) {
+        const target = cmd.slice(5).trim();
+        try {
+          const res = await submitPaperRequest(
+            c.env.DB,
+            c.env,
+            { arxiv_url_or_id: target, submitted_by: senderId, push_feishu: true },
+            fetchImpl
+          );
+          const text = res.accepted ? `\u2705 \u5DF2\u5C06\u8BBA\u6587 ${res.arxiv_id} \u52A0\u5165\u89E3\u8BFB\u961F\u5217\uFF0C\u7EA6 2~3 \u5206\u949F\u540E\u53D1\u5E03\u5E76\u63A8\u9001\u5230\u7FA4\u3002` : `\u2139\uFE0F \u8BBA\u6587 ${res.arxiv_id} \u5DF2\u53D1\u5E03\u8FC7\uFF08${res.paper_id}\uFF09\uFF0C\u65E0\u9700\u91CD\u590D\u63D0\u4EA4\u3002`;
+          await feishu.replyMessage(messageId, { text }, "text");
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "\u63D0\u4EA4\u5931\u8D25";
+          await feishu.replyMessage(messageId, { text: `\u274C \u65E0\u6CD5\u63D0\u4EA4\u8BBA\u6587\uFF1A${msg}` }, "text");
+        }
+        return;
+      }
+      if (cmd === "/topics") {
+        const { results } = await c.env.DB.prepare(
+          "SELECT * FROM interests WHERE status IN ('active', 'suggested') ORDER BY status ASC, weight DESC"
+        ).all();
+        const lines = results.map((r) => {
+          const dto = serializeInterest(r);
+          const badge = dto.status === "active" ? "\u2705" : "\u{1F331}(\u5F85\u786E\u8BA4)";
+          return `${badge} ${dto.name} [${dto.id}] \u2014 \u6743\u91CD ${dto.weight} | \u5173\u952E\u8BCD\uFF1A${dto.keywords.slice(0, 5).join(", ")}`;
+        });
+        await feishu.replyMessage(
+          messageId,
+          { text: lines.length ? `\u5F53\u524D\u7814\u7A76\u65B9\u5411\uFF1A
+${lines.join("\n")}` : "\u6682\u65E0\u7814\u7A76\u65B9\u5411\u3002" },
+          "text"
+        );
+        return;
+      }
+      if (cmd.startsWith("/topic add ")) {
+        const parts = cmd.slice("/topic add ".length).split("|").map((s) => s.trim()).filter(Boolean);
+        const name = parts[0];
+        if (!name) {
+          await feishu.replyMessage(
+            messageId,
+            { text: "\u7528\u6CD5\uFF1A/topic add \u65B9\u5411\u540D\u79F0 | \u5173\u952E\u8BCD1,\u5173\u952E\u8BCD2 [| cs.AI,cs.CL]" },
+            "text"
+          );
+          return;
+        }
+        const keywords = parts[1] ? parts[1].split(/[,，]/).map((s) => s.trim()).filter(Boolean) : [name];
+        const categories = parts[2] ? parts[2].split(/[,，]/).map((s) => s.trim()).filter(Boolean) : ["cs.AI", "cs.CL"];
+        const id = slugifyInterestId(name);
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        await c.env.DB.prepare(
+          `INSERT INTO interests (id, name, categories_json, keywords_json, weight, status, source, updated_at)
+           VALUES (?, ?, ?, ?, 1.0, 'active', 'manual', ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             categories_json = excluded.categories_json,
+             keywords_json = excluded.keywords_json,
+             status = 'active',
+             updated_at = excluded.updated_at`
+        ).bind(id, name, JSON.stringify(categories), JSON.stringify(keywords), now).run();
+        await feishu.replyMessage(
+          messageId,
+          { text: `\u2705 \u5DF2\u65B0\u589E\u5E76\u542F\u7528\u7814\u7A76\u65B9\u5411\u300C${name}\u300D\uFF08id: ${id}\uFF0C\u5206\u7C7B: ${categories.join(",")}\uFF09\u3002` },
+          "text"
+        );
+        return;
+      }
+      if (cmd === "/rank") {
+        const lb = await getLeaderboard(c.env.DB, "week");
+        const { results: suggested } = await c.env.DB.prepare(
+          "SELECT * FROM interests WHERE status = 'suggested'"
+        ).all();
+        const card = buildWeeklyLeaderboardCard(
+          lb,
+          suggested.map(serializeInterest),
+          c.env.SITE_BASE_URL
+        );
+        await feishu.replyMessage(messageId, card, "interactive");
+        return;
+      }
+      if (cmd === "/me") {
+        const stats = await getUserStats(c.env.DB, senderId);
+        const recent = stats.recent_papers.slice(0, 5).map((p, i) => `${i + 1}. [${p.topic}] ${p.title_zh}`).join("\n");
+        const text = [
+          `\u{1F4D6} ${stats.name} \u7684\u9605\u8BFB\u7EDF\u8BA1\uFF1A`,
+          `\u2022 \u7D2F\u8BA1\u6D4F\u89C8\uFF1A${stats.open_papers} \u7BC7 | \u7CBE\u8BFB\u6253\u5361\uFF1A${stats.finish_papers} \u7BC7 | \u63A8\u8350\uFF1A${stats.upvotes} \u7BC7`,
+          `\u2022 \u6700\u5E38\u5173\u6CE8\u65B9\u5411\uFF1A${stats.favorite_topic}`,
+          recent ? `
+\u6700\u8FD1\u9605\u8BFB\uFF1A
+${recent}` : ""
+        ].filter(Boolean).join("\n");
+        await feishu.replyMessage(messageId, { text }, "text");
+        return;
+      }
+      await feishu.replyMessage(
+        messageId,
+        {
+          text: "\u53EF\u7528\u6307\u4EE4\uFF1A\n\u2022 /add <arxiv\u94FE\u63A5\u6216ID>\n\u2022 /topics\n\u2022 /topic add <\u540D\u79F0> | <\u5173\u952E\u8BCD> [| cs.AI]\n\u2022 /rank\n\u2022 /me"
+        },
+        "text"
+      );
+    };
+    const task = handleCommand();
+    try {
+      c.executionCtx.waitUntil(task);
+    } catch {
+      await task;
+    }
+    return c.json({ ok: true });
+  });
+  return router;
+}
+
+// src/routes/interests.ts
+var VALID_STATUSES = /* @__PURE__ */ new Set(["active", "suggested", "disabled"]);
+var VALID_SOURCES = /* @__PURE__ */ new Set(["preset", "manual", "auto"]);
+function createInterestsRouter() {
+  const router = new Hono3();
+  router.get("/", async (c) => {
+    const status = c.req.query("status");
+    const source = c.req.query("source");
+    const clauses = [];
+    const params = [];
+    if (status) {
+      clauses.push("status = ?");
+      params.push(status);
+    }
+    if (source) {
+      clauses.push("source = ?");
+      params.push(source);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const stmt = c.env.DB.prepare(
+      `SELECT * FROM interests ${where} ORDER BY weight DESC, name ASC`
+    );
+    const { results } = await (params.length ? stmt.bind(...params) : stmt).all();
+    return c.json({ interests: results.map(serializeInterest) });
+  });
+  router.post("/", async (c) => {
+    const body = await c.req.json();
+    const name = body.name?.trim();
+    if (!name) {
+      return c.json({ error: "Field 'name' is required" }, 400);
+    }
+    const id = body.id?.trim() || slugifyInterestId(name);
+    const categories = Array.isArray(body.categories) ? body.categories.map(String) : ["cs.AI"];
+    const keywords = Array.isArray(body.keywords) ? body.keywords.map(String) : [];
+    const weight = typeof body.weight === "number" ? body.weight : 1;
+    const status = body.status && VALID_STATUSES.has(body.status) ? body.status : "active";
+    const source = body.source && VALID_SOURCES.has(body.source) ? body.source : "manual";
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await c.env.DB.prepare(
+      `INSERT INTO interests (id, name, categories_json, keywords_json, weight, status, source, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name,
+         categories_json = excluded.categories_json,
+         keywords_json = excluded.keywords_json,
+         weight = excluded.weight,
+         status = excluded.status,
+         source = excluded.source,
+         updated_at = excluded.updated_at`
+    ).bind(
+      id,
+      name,
+      JSON.stringify(categories),
+      JSON.stringify(keywords),
+      weight,
+      status,
+      source,
+      updatedAt
+    ).run();
+    const row = await c.env.DB.prepare("SELECT * FROM interests WHERE id = ?").bind(id).first();
+    return c.json({ interest: serializeInterest(row) }, 201);
+  });
+  router.patch("/:id", async (c) => {
+    const id = c.req.param("id");
+    const existing = await c.env.DB.prepare("SELECT * FROM interests WHERE id = ?").bind(id).first();
+    if (!existing) {
+      return c.json({ error: "Interest not found" }, 404);
+    }
+    const body = await c.req.json();
+    const name = body.name?.trim() || existing.name;
+    const categoriesJson = Array.isArray(body.categories) ? JSON.stringify(body.categories.map(String)) : existing.categories_json;
+    const keywordsJson = Array.isArray(body.keywords) ? JSON.stringify(body.keywords.map(String)) : existing.keywords_json;
+    const weight = typeof body.weight === "number" ? body.weight : existing.weight;
+    const status = body.status && VALID_STATUSES.has(body.status) ? body.status : existing.status;
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await c.env.DB.prepare(
+      `UPDATE interests
+       SET name = ?, categories_json = ?, keywords_json = ?, weight = ?, status = ?, updated_at = ?
+       WHERE id = ?`
+    ).bind(name, categoriesJson, keywordsJson, weight, status, updatedAt, id).run();
+    const updated = await c.env.DB.prepare("SELECT * FROM interests WHERE id = ?").bind(id).first();
+    return c.json({ interest: serializeInterest(updated) });
+  });
+  router.delete("/:id", async (c) => {
+    const id = c.req.param("id");
+    const res = await c.env.DB.prepare("DELETE FROM interests WHERE id = ?").bind(id).run();
+    if (!res.meta.changes) {
+      return c.json({ error: "Interest not found" }, 404);
+    }
+    return c.json({ deleted: true, id });
+  });
+  return router;
+}
+
+// src/routes/redirect.ts
+var FEISHU_UA_RE = /Lark|Feishu/i;
+var COOKIE_NAME = "fs_uid";
+var COOKIE_PURPOSE = "fs_uid_cookie";
+var STATE_PURPOSE = "feishu_oauth_state";
+var COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+function parseCookies(cookieHeader) {
+  if (!cookieHeader) return {};
+  const result = {};
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (!k) continue;
+    try {
+      result[k] = decodeURIComponent(v);
+    } catch {
+    }
+  }
+  return result;
+}
+async function recordOpenEvent(db, paperId, openId, source) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  await db.prepare(
+    `INSERT INTO read_events (paper_id, open_id, event_type, source, hit_count, first_at, last_at)
+       VALUES (?, ?, 'open', ?, 1, ?, ?)
+       ON CONFLICT(paper_id, open_id, event_type) DO UPDATE SET
+         hit_count = read_events.hit_count + 1,
+         last_at = excluded.last_at`
+  ).bind(paperId, openId, source, now, now).run();
+}
+async function safeRecordOpenEvent(db, paperId, openId, source) {
+  try {
+    await recordOpenEvent(db, paperId, openId, source);
+  } catch {
+  }
+}
+function fallbackUrlForMissingPaper(paperId) {
+  const idx = paperId.indexOf("_");
+  if (idx === -1) return null;
+  const tail = paperId.slice(idx + 1);
+  try {
+    const arxivId = normalizeArxivId(tail);
+    return `https://arxiv.org/abs/${arxivId}`;
+  } catch {
+    return null;
+  }
+}
+function createRedirectRouter(options = {}) {
+  const router = new Hono3();
+  const fetchImpl = options.fetchImpl;
+  router.get("/r/:paper_id", async (c) => {
+    const paperId = c.req.param("paper_id");
+    const src = c.req.query("src") || "web";
+    const noAuth = c.req.query("no_auth") === "1";
+    const paper = await c.env.DB.prepare("SELECT * FROM papers WHERE paper_id = ?").bind(paperId).first();
+    if (!paper) {
+      const fallback = fallbackUrlForMissingPaper(paperId);
+      if (fallback) return c.redirect(fallback, 302);
+      return c.text("Paper not found", 404);
+    }
+    const cookies = parseCookies(c.req.header("Cookie"));
+    const rawUidCookie = cookies[COOKIE_NAME];
+    const openId = rawUidCookie ? await verifySignedValue(rawUidCookie, c.env.COOKIE_SECRET, COOKIE_PURPOSE) : null;
+    if (openId) {
+      const writePromise = safeRecordOpenEvent(c.env.DB, paperId, openId, src);
+      try {
+        c.executionCtx.waitUntil(writePromise);
+      } catch {
+        await writePromise;
+      }
+      return c.redirect(paper.site_url, 302);
+    }
+    const ua = c.req.header("User-Agent") || "";
+    if (!noAuth && FEISHU_UA_RE.test(ua) && c.env.FEISHU_APP_ID) {
+      const state = await signValue(
+        JSON.stringify({ paper_id: paperId, src }),
+        c.env.COOKIE_SECRET,
+        600,
+        STATE_PURPOSE
+      );
+      const redirectUri = `${c.env.WORKER_BASE_URL.replace(/\/+$/, "")}/oauth/callback`;
+      const authUrl = new URL("https://open.feishu.cn/open-apis/authen/v1/authorize");
+      authUrl.searchParams.set("app_id", c.env.FEISHU_APP_ID);
+      authUrl.searchParams.set("redirect_uri", redirectUri);
+      authUrl.searchParams.set("state", state);
+      return c.redirect(authUrl.toString(), 302);
+    }
+    await safeRecordOpenEvent(c.env.DB, paperId, "anonymous", src);
+    return c.redirect(paper.site_url, 302);
+  });
+  router.get("/oauth/callback", async (c) => {
+    const code = c.req.query("code");
+    const state = c.req.query("state");
+    const oauthError = c.req.query("error");
+    if (!state) {
+      return c.redirect(c.env.SITE_BASE_URL || "/", 302);
+    }
+    const rawState = await verifySignedValue(state, c.env.COOKIE_SECRET, STATE_PURPOSE);
+    if (!rawState) {
+      return c.redirect(c.env.SITE_BASE_URL || "/", 302);
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(rawState);
+    } catch {
+      return c.redirect(c.env.SITE_BASE_URL || "/", 302);
+    }
+    if (!parsed.paper_id) {
+      return c.redirect(c.env.SITE_BASE_URL || "/", 302);
+    }
+    const src = parsed.src || "feishu";
+    const paper = await c.env.DB.prepare("SELECT * FROM papers WHERE paper_id = ?").bind(parsed.paper_id).first();
+    const targetUrl = paper?.site_url || fallbackUrlForMissingPaper(parsed.paper_id) || c.env.SITE_BASE_URL || "/";
+    if (oauthError || !code) {
+      await safeRecordOpenEvent(c.env.DB, parsed.paper_id, "anonymous", src);
+      return c.redirect(targetUrl, 302);
+    }
+    try {
+      const feishu = new FeishuClient(c.env, fetchImpl);
+      const userAccessToken = await feishu.exchangeOAuthCode(code);
+      const profile = await feishu.getUserInfo(userAccessToken);
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      await c.env.DB.prepare(
+        `INSERT INTO users (open_id, name, avatar_url, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(open_id) DO UPDATE SET
+           name = excluded.name,
+           avatar_url = COALESCE(excluded.avatar_url, users.avatar_url),
+           updated_at = excluded.updated_at`
+      ).bind(profile.open_id, profile.name, profile.avatar_url ?? null, now).run();
+      await safeRecordOpenEvent(c.env.DB, parsed.paper_id, profile.open_id, src);
+      const signedCookie = await signValue(
+        profile.open_id,
+        c.env.COOKIE_SECRET,
+        COOKIE_MAX_AGE,
+        COOKIE_PURPOSE
+      );
+      c.header(
+        "Set-Cookie",
+        `${COOKIE_NAME}=${encodeURIComponent(signedCookie)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`
+      );
+      return c.redirect(targetUrl, 302);
+    } catch {
+      await safeRecordOpenEvent(c.env.DB, parsed.paper_id, "anonymous", src);
+      return c.redirect(targetUrl, 302);
+    }
+  });
+  return router;
+}
+
+// src/routes/stats.ts
+function createStatsRouter() {
+  const router = new Hono3();
+  router.get("/leaderboard", async (c) => {
+    const raw2 = c.req.query("period") || "week";
+    const period = raw2 === "month" || raw2 === "all" || raw2 === "week" ? raw2 : "week";
+    const hotLimitParam = c.req.query("hot_limit");
+    const hotLimit = hotLimitParam !== void 0 ? Number(hotLimitParam) : 5;
+    if (!Number.isFinite(hotLimit)) {
+      return c.json({ error: "Query parameter 'hot_limit' must be a number" }, 400);
+    }
+    const data = await getLeaderboard(c.env.DB, period, hotLimit);
+    return c.json(data);
+  });
+  router.get("/user/:open_id", async (c) => {
+    const openId = c.req.param("open_id");
+    const data = await getUserStats(c.env.DB, openId);
+    return c.json(data);
+  });
+  return router;
+}
+
+// src/services/bitable_sync.ts
+var BATCH_SIZE = 20;
+async function listAllRecords(feishu, appToken, tableId) {
+  const records = [];
+  let pageToken = "";
+  while (true) {
+    const query = pageToken ? `?page_size=200&page_token=${encodeURIComponent(pageToken)}` : "?page_size=200";
+    const data = await feishu.bitableRequest(
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records${query}`
+    );
+    records.push(...data.items ?? []);
+    if (!data.has_more || !data.page_token) break;
+    pageToken = data.page_token;
+  }
+  return records;
+}
+async function saveSyncState(db, entityType, entityId, recordId) {
+  await db.prepare(
+    `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+         bitable_record_id = excluded.bitable_record_id,
+         last_synced_at = excluded.last_synced_at`
+  ).bind(entityType, entityId, recordId, (/* @__PURE__ */ new Date()).toISOString()).run();
+}
+async function batchUpsertRecords(db, feishu, appToken, tableId, entityType, items, counts) {
+  if (items.length === 0) return;
+  const { results: states } = await db.prepare("SELECT entity_id, bitable_record_id FROM sync_state WHERE entity_type = ?").bind(entityType).all();
+  const stateMap = new Map(states.map((s) => [s.entity_id, s.bitable_record_id]));
+  const toCreate = [];
+  const toUpdate = [];
+  for (const item of items) {
+    const rid = item.recordId || stateMap.get(item.entityId);
+    if (rid) {
+      toUpdate.push({ ...item, recordId: rid });
+    } else {
+      toCreate.push(item);
+    }
+  }
+  for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
+    const chunk = toUpdate.slice(i, i + BATCH_SIZE);
+    try {
+      await feishu.bitableRequest(
+        `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_update`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            records: chunk.map((c) => ({ record_id: c.recordId, fields: c.fields }))
+          })
+        }
+      );
+      for (const c of chunk) {
+        await saveSyncState(db, entityType, c.entityId, c.recordId);
+        counts.updated++;
+      }
+    } catch {
+      for (const c of chunk) {
+        try {
+          await feishu.bitableRequest(
+            `/bitable/v1/apps/${appToken}/tables/${tableId}/records/${c.recordId}`,
+            { method: "PUT", body: JSON.stringify({ fields: c.fields }) }
+          );
+          await saveSyncState(db, entityType, c.entityId, c.recordId);
+          counts.updated++;
+        } catch {
+          toCreate.push({ entityId: c.entityId, fields: c.fields });
+        }
+      }
+    }
+  }
+  for (let i = 0; i < toCreate.length; i += BATCH_SIZE) {
+    const chunk = toCreate.slice(i, i + BATCH_SIZE);
+    const resp = await feishu.bitableRequest(
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_create`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          records: chunk.map((c) => ({ fields: c.fields }))
+        })
+      }
+    );
+    const createdRecs = resp.records ?? [];
+    for (let j = 0; j < chunk.length; j++) {
+      const rid = createdRecs[j]?.record_id;
+      if (rid) {
+        await saveSyncState(db, entityType, chunk[j].entityId, rid);
+      }
+      counts.created++;
+    }
+  }
+}
+function splitCsvField(value) {
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
+  if (typeof value !== "string") return [];
+  return value.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean);
+}
+function normalizeRemoteTimestamp(value) {
+  if (typeof value === "number") return new Date(value).toISOString();
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Date.parse(value);
+    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+  }
+  return (/* @__PURE__ */ new Date(0)).toISOString();
+}
+async function syncBitableAll(db, env, feishu) {
+  const empty = () => ({ created: 0, updated: 0, pulled: 0 });
+  const result = { papers: empty(), users: empty(), interests: empty() };
+  const appToken = env.FEISHU_BITABLE_APP_TOKEN;
+  if (!appToken) return result;
+  if (env.BITABLE_PAPERS_TABLE_ID) {
+    const paperItems = [];
+    let offset = 0;
+    while (true) {
+      const page = await queryPapersWithStats(db, { limit: 200, offset });
+      if (page.length === 0) break;
+      for (const p of page) {
+        paperItems.push({
+          entityId: p.paper_id,
+          fields: {
+            paper_id: p.paper_id,
+            \u53D1\u5E03\u65E5\u671F: p.published_date,
+            \u7814\u7A76\u65B9\u5411: p.topic,
+            \u4E2D\u6587\u6807\u9898: p.title_zh,
+            \u6765\u6E90: p.source_type === "manual" ? "\u4EBA\u5DE5\u63D0\u4EA4" : "\u81EA\u52A8\u7CBE\u9009",
+            \u9605\u8BFB\u94FE\u63A5: p.site_url,
+            \u6D4F\u89C8\u4EBA\u6570: p.open_users,
+            \u7CBE\u8BFB\u4EBA\u6570: p.finish_users,
+            \u63A8\u8350\u6570: p.upvotes
+          }
+        });
+      }
+      if (page.length < 200) break;
+      offset += 200;
+    }
+    await batchUpsertRecords(
+      db,
+      feishu,
+      appToken,
+      env.BITABLE_PAPERS_TABLE_ID,
+      "paper",
+      paperItems,
+      result.papers
+    );
+  }
+  if (env.BITABLE_USERS_TABLE_ID) {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1e3).toISOString();
+    const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1e3).toISOString();
+    const { results: userRows } = await db.prepare(
+      `SELECT
+           r.open_id,
+           COALESCE(u.name, r.open_id) AS name,
+           SUM(CASE WHEN r.event_type = 'open' AND r.first_at >= ? THEN 1 ELSE 0 END) AS week_open,
+           SUM(CASE WHEN r.event_type = 'finish' AND r.first_at >= ? THEN 1 ELSE 0 END) AS week_finish,
+           SUM(CASE WHEN r.event_type = 'open' AND r.first_at >= ? THEN 1 ELSE 0 END) AS month_open,
+           SUM(CASE WHEN r.event_type = 'open' THEN 1 ELSE 0 END) AS total_open,
+           MAX(r.last_at) AS last_active_at
+         FROM read_events r
+         LEFT JOIN users u ON u.open_id = r.open_id
+         WHERE r.open_id != 'anonymous'
+         GROUP BY r.open_id`
+    ).bind(weekAgo, weekAgo, monthAgo).all();
+    const userItems = [];
+    for (const u of userRows) {
+      const fav = await db.prepare(
+        `SELECT p.topic, COUNT(*) AS cnt
+           FROM read_events r JOIN papers p ON p.paper_id = r.paper_id
+           WHERE r.open_id = ?
+           GROUP BY p.topic ORDER BY cnt DESC LIMIT 1`
+      ).bind(u.open_id).first();
+      userItems.push({
+        entityId: u.open_id,
+        fields: {
+          open_id: u.open_id,
+          \u6210\u5458\u59D3\u540D: u.name,
+          \u672C\u5468\u6D4F\u89C8: Number(u.week_open ?? 0),
+          \u672C\u5468\u7CBE\u8BFB: Number(u.week_finish ?? 0),
+          \u672C\u6708\u7D2F\u8BA1: Number(u.month_open ?? 0),
+          \u5386\u53F2\u7D2F\u8BA1: Number(u.total_open ?? 0),
+          \u6700\u8FD1\u9605\u8BFB\u65F6\u95F4: u.last_active_at,
+          \u6700\u5E38\u770B\u65B9\u5411: fav?.topic ?? "\u6682\u65E0"
+        }
+      });
+    }
+    await batchUpsertRecords(
+      db,
+      feishu,
+      appToken,
+      env.BITABLE_USERS_TABLE_ID,
+      "user_stat",
+      userItems,
+      result.users
+    );
+  }
+  if (env.BITABLE_INTERESTS_TABLE_ID) {
+    const remoteRecords = await listAllRecords(feishu, appToken, env.BITABLE_INTERESTS_TABLE_ID);
+    const { results: localRows } = await db.prepare("SELECT * FROM interests").all();
+    const localMap = new Map(localRows.map((r) => [r.id, r]));
+    const remoteById = /* @__PURE__ */ new Map();
+    const interestWrites = [];
+    for (const rec of remoteRecords) {
+      const name = String(rec.fields["\u540D\u79F0"] ?? "").trim();
+      if (!name) continue;
+      let id = String(rec.fields["id"] ?? "").trim();
+      const missingRemoteId = !id;
+      if (missingRemoteId) {
+        id = slugifyInterestId(name);
+      }
+      const remoteUpdated = normalizeRemoteTimestamp(rec.fields["\u66F4\u65B0\u65F6\u95F4"]);
+      const local = localMap.get(id);
+      const remoteStatusRaw = String(rec.fields["\u72B6\u6001"] ?? "active").trim();
+      const remoteStatus = remoteStatusRaw === "disabled" || remoteStatusRaw === "suggested" ? remoteStatusRaw : "active";
+      const remoteSourceRaw = String(rec.fields["\u6765\u6E90"] ?? "manual").trim();
+      const remoteSource = remoteSourceRaw === "preset" || remoteSourceRaw === "auto" ? remoteSourceRaw : "manual";
+      const categories = splitCsvField(rec.fields["arXiv\u5206\u7C7B"]);
+      const keywords = splitCsvField(rec.fields["\u5173\u952E\u8BCD"]);
+      const weight = Number(rec.fields["\u6743\u91CD"] ?? 1) || 1;
+      const effectiveUpdated = Date.parse(remoteUpdated) > 0 ? remoteUpdated : (/* @__PURE__ */ new Date()).toISOString();
+      remoteById.set(id, {
+        record_id: rec.record_id,
+        fields: { ...rec.fields, id, \u66F4\u65B0\u65F6\u95F4: effectiveUpdated }
+      });
+      if (!local || Date.parse(remoteUpdated) > Date.parse(local.updated_at)) {
+        await db.prepare(
+          `INSERT INTO interests (id, name, categories_json, keywords_json, weight, status, source, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               categories_json = excluded.categories_json,
+               keywords_json = excluded.keywords_json,
+               weight = excluded.weight,
+               status = excluded.status,
+               source = excluded.source,
+               updated_at = excluded.updated_at`
+        ).bind(
+          id,
+          name,
+          JSON.stringify(categories.length ? categories : ["cs.AI"]),
+          JSON.stringify(keywords),
+          weight,
+          remoteStatus,
+          remoteSource,
+          effectiveUpdated
+        ).run();
+        result.interests.pulled++;
+        if (missingRemoteId) {
+          interestWrites.push({
+            entityId: id,
+            recordId: rec.record_id,
+            fields: { id, \u66F4\u65B0\u65F6\u95F4: effectiveUpdated }
+          });
+        } else {
+          await saveSyncState(db, "interest", id, rec.record_id);
+        }
+      }
+    }
+    const { results: refreshedLocal } = await db.prepare("SELECT * FROM interests").all();
+    const alreadyQueued = new Set(interestWrites.map((w) => w.entityId));
+    for (const row of refreshedLocal) {
+      if (alreadyQueued.has(row.id)) continue;
+      const dto = serializeInterest(row);
+      const remote = remoteById.get(dto.id);
+      const remoteUpdated = remote ? normalizeRemoteTimestamp(remote.fields["\u66F4\u65B0\u65F6\u95F4"]) : "";
+      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated)) {
+        interestWrites.push({
+          entityId: dto.id,
+          recordId: remote?.record_id,
+          fields: {
+            id: dto.id,
+            \u540D\u79F0: dto.name,
+            arXiv\u5206\u7C7B: dto.categories.join(","),
+            \u5173\u952E\u8BCD: dto.keywords.join(","),
+            \u6743\u91CD: dto.weight,
+            \u72B6\u6001: dto.status,
+            \u6765\u6E90: dto.source,
+            \u66F4\u65B0\u65F6\u95F4: dto.updated_at
+          }
+        });
+      }
+    }
+    await batchUpsertRecords(
+      db,
+      feishu,
+      appToken,
+      env.BITABLE_INTERESTS_TABLE_ID,
+      "interest",
+      interestWrites,
+      result.interests
+    );
+  }
+  return result;
+}
+
+// src/index.ts
+function createApp(options = {}) {
+  const app2 = new Hono3();
+  const fetchImpl = options.fetchImpl;
+  app2.get("/health", (c) => c.json({ ok: true }));
+  app2.route("/", createRedirectRouter(options));
+  app2.route("/feishu/card", createFeishuCardRouter(options));
+  app2.route("/feishu/event", createFeishuEventRouter(options));
+  app2.use("/api/*", requireBearerAuth);
+  app2.get("/api/ping", (c) => c.json({ ok: true }));
+  app2.route("/api/interests", createInterestsRouter());
+  app2.route("/api/candidates", createCandidatesRouter(options));
+  app2.route("/api/papers", createPapersRouter(options));
+  app2.route("/api/stats", createStatsRouter());
+  app2.post("/api/sync/bitable", async (c) => {
+    try {
+      const feishu = new FeishuClient(c.env, fetchImpl);
+      const counts = await syncBitableAll(c.env.DB, c.env, feishu);
+      return c.json(counts);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : String(err) },
+        500
+      );
+    }
+  });
+  return app2;
+}
+async function handleScheduled(cron, env, fetchImpl) {
+  const feishu = new FeishuClient(env, fetchImpl);
+  if (cron === "0 10 * * 5") {
+    const lb = await getLeaderboard(env.DB, "week");
+    const { results: suggestedRows } = await env.DB.prepare(
+      "SELECT * FROM interests WHERE status = 'suggested'"
+    ).all();
+    const card = buildWeeklyLeaderboardCard(
+      lb,
+      suggestedRows.map(serializeInterest),
+      env.SITE_BASE_URL
+    );
+    if (env.FEISHU_CHAT_ID) {
+      await feishu.sendCardMessage(env.FEISHU_CHAT_ID, card);
+    }
+    return;
+  }
+  await syncBitableAll(env.DB, env, feishu);
+}
+var defaultApp = createApp();
+var src_default = {
+  fetch: defaultApp.fetch,
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(handleScheduled(controller.cron, env));
+  }
+};
+
+// src/pages_entry.ts
+var app = createApp();
+var DYNAMIC_PREFIXES = ["/health", "/r/", "/oauth/", "/feishu/", "/api/"];
+var pages_entry_default = {
+  async fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+    const isDynamic = pathname === "/health" || DYNAMIC_PREFIXES.some((prefix) => prefix !== "/health" && pathname.startsWith(prefix));
+    if (isDynamic) {
+      return app.fetch(request, env, ctx);
+    }
+    return env.ASSETS.fetch(request);
+  }
+};
+export {
+  pages_entry_default as default
+};
