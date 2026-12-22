@@ -301,10 +301,13 @@ interests:
     keywords:
       - retrieval-augmented
       - rag
-      - memory
+      - agent memory
+      - long-term memory
+      - memory management
+      - episodic memory
       - long context
       - knowledge graph
       - context compression
-    weight: 0.85
+    weight: 1.2
     status: active
     source: preset
