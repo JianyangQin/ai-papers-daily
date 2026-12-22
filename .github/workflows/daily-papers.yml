@@ -81,6 +81,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -d papers ]; then
+            echo "No papers directory generated."
+            exit 0
+          fi
           git add papers/
           if git diff --cached --quiet; then
             echo "No new papers to commit."

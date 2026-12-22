@@ -8,6 +8,16 @@ import yaml
 from pipeline.models import Interest
 
 
+def _env_str(name: str, default: str = "") -> str:
+    val = os.environ.get(name, "").strip()
+    return val if val else default
+
+
+def _env_int(name: str, default: int) -> int:
+    val = os.environ.get(name, "").strip()
+    return int(val) if val else default
+
+
 @dataclass
 class Settings:
     openai_api_key: str = ""
@@ -30,27 +40,23 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            openai_api_key=os.environ.get("OPENAI_API_KEY", "").strip(),
-            openai_base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
-            .strip()
-            .rstrip("/"),
-            fast_model=os.environ.get("FAST_MODEL", "gpt-4o-mini").strip(),
-            writer_model=os.environ.get("WRITER_MODEL", "gpt-4o").strip(),
-            worker_base_url=os.environ.get("WORKER_BASE_URL", "").strip().rstrip("/"),
-            worker_api_token=os.environ.get("WORKER_API_TOKEN", "").strip(),
-            site_base_url=os.environ.get("SITE_BASE_URL", "").strip().rstrip("/"),
-            feishu_app_id=os.environ.get("FEISHU_APP_ID", "").strip(),
-            feishu_app_secret=os.environ.get("FEISHU_APP_SECRET", "").strip(),
-            feishu_chat_id=os.environ.get("FEISHU_CHAT_ID", "").strip(),
-            daily_top_n=int(os.environ.get("DAILY_TOP_N", "10")),
-            candidate_pool_size=int(os.environ.get("CANDIDATE_POOL_SIZE", "25")),
-            selection_mode=os.environ.get("SELECTION_MODE", "auto").strip().lower(),
-            auto_activate_interests=os.environ.get("AUTO_ACTIVATE_INTERESTS", "false")
-            .strip()
-            .lower()
+            openai_api_key=_env_str("OPENAI_API_KEY"),
+            openai_base_url=_env_str("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
+            fast_model=_env_str("FAST_MODEL", "gpt-4o-mini"),
+            writer_model=_env_str("WRITER_MODEL", "gpt-4o"),
+            worker_base_url=_env_str("WORKER_BASE_URL").rstrip("/"),
+            worker_api_token=_env_str("WORKER_API_TOKEN"),
+            site_base_url=_env_str("SITE_BASE_URL").rstrip("/"),
+            feishu_app_id=_env_str("FEISHU_APP_ID"),
+            feishu_app_secret=_env_str("FEISHU_APP_SECRET"),
+            feishu_chat_id=_env_str("FEISHU_CHAT_ID"),
+            daily_top_n=_env_int("DAILY_TOP_N", 10),
+            candidate_pool_size=_env_int("CANDIDATE_POOL_SIZE", 25),
+            selection_mode=_env_str("SELECTION_MODE", "auto").lower(),
+            auto_activate_interests=_env_str("AUTO_ACTIVATE_INTERESTS", "false").lower()
             in {"1", "true", "yes"},
-            papers_dir=Path(os.environ.get("PAPERS_DIR", "papers")),
-            presets_path=Path(os.environ.get("INTERESTS_PRESET_PATH", "config/interests.yaml")),
+            papers_dir=Path(_env_str("PAPERS_DIR", "papers")),
+            presets_path=Path(_env_str("INTERESTS_PRESET_PATH", "config/interests.yaml")),
         )
 
 

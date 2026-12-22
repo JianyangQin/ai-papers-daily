@@ -61,3 +61,20 @@ def test_settings_from_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cfg.selection_mode == "auto"
     assert cfg.worker_base_url == "https://w.example.workers.dev"
     assert cfg.site_base_url == "https://papers.pages.dev"
+
+
+def test_settings_from_env_treats_empty_strings_as_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    monkeypatch.setenv("FAST_MODEL", "   ")
+    monkeypatch.setenv("WRITER_MODEL", "")
+    monkeypatch.setenv("DAILY_TOP_N", "")
+    monkeypatch.setenv("SELECTION_MODE", "")
+    cfg = Settings.from_env()
+    assert cfg.openai_base_url == "https://api.openai.com/v1"
+    assert cfg.fast_model == "gpt-4o-mini"
+    assert cfg.writer_model == "gpt-4o"
+    assert cfg.daily_top_n == 10
+    assert cfg.selection_mode == "auto"

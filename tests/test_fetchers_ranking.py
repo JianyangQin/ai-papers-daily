@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,11 +13,15 @@ from pipeline.models import CandidatePaper, Interest
 from pipeline.ranking import coarse_rank_candidates, merge_and_dedup, select_top_papers
 
 
-SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
+def _make_sample_atom() -> str:
+    now = datetime.now(timezone.utc)
+    t1 = (now - timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    t2 = (now - timedelta(hours=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <entry>
     <id>http://arxiv.org/abs/2612.10001v1</id>
-    <published>2026-12-20T01:00:00Z</published>
+    <published>{t1}</published>
     <title>MOSAIC: Tool-Using Agent Memory</title>
     <summary>We propose an agent memory benchmark with tool use and MCP.</summary>
     <author><name>Alice Smith</name></author>
@@ -26,8 +31,8 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
   </entry>
   <entry>
     <id>http://arxiv.org/abs/2612.10002v2</id>
-    <published>2026-12-19T12:00:00Z</published>
-    <title>Old Paper Outside Window</title>
+    <published>{t2}</published>
+    <title>Second Paper Inside Window</title>
     <summary>A paper about reinforcement learning and reasoning.</summary>
     <author><name>Carol</name></author>
     <category term="cs.LG" />
@@ -37,14 +42,15 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 def test_parse_and_fetch_arxiv_papers() -> None:
-    parsed = parse_arxiv_atom(SAMPLE_ATOM)
+    sample_atom = _make_sample_atom()
+    parsed = parse_arxiv_atom(sample_atom)
     assert len(parsed) == 2
     assert parsed[0].arxiv_id == "2612.10001"
     assert parsed[0].authors == ["Alice Smith", "Bob Jones"]
     assert parsed[1].arxiv_id == "2612.10002"
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text=SAMPLE_ATOM)
+        return httpx.Response(200, text=sample_atom)
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     interests = [
