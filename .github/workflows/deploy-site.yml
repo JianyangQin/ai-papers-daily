@@ -74,3 +74,15 @@ jobs:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: uv run ghp-import -n -p -f -m "Deploy MkDocs site" site
+
+      - name: Deploy to Cloudflare Pages (if token configured)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID not set; skipping Cloudflare Pages deploy."
+            exit 0
+          fi
+          cd worker
+          npx wrangler pages deploy ../site --project-name ai-papers-daily --branch gh-pages --commit-dirty=true
