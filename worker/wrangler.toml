@@ -14,5 +14,5 @@ crons = ["0 14 * * *", "0 10 * * 5"]
 
 [vars]
 SITE_BASE_URL = "https://ai-papers-daily.pages.dev"
-WORKER_BASE_URL = "https://ai-papers-worker.jianyangqin-papers.workers.dev"
+WORKER_BASE_URL = "https://ai-papers-daily.pages.dev"
 GITHUB_REPO = "JianyangQin/ai-papers-daily"

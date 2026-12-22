@@ -56,6 +56,17 @@ jobs:
       - name: Trim search index for Cloudflare Pages (25 MiB limit)
         run: uv run python -m site_builder.trim_search_index
 
+      - name: Bundle Cloudflare Pages _worker.js (same-origin tracking & Feishu callbacks)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build _worker.js into site/
+        run: |
+          cd worker
+          npm ci
+          ./node_modules/.bin/esbuild src/pages_entry.ts --bundle --format=esm --target=es2022 --outfile=../site/_worker.js
+
       - name: Deploy to gh-pages branch
         env:
           GIT_COMMITTER_NAME: github-actions[bot]
