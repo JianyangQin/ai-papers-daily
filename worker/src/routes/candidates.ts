@@ -24,7 +24,7 @@ function serializeCandidate(row: CandidateRow) {
 
 export function createCandidatesRouter(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   const router = new Hono<{ Bindings: Env }>();
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl;
 
   router.get("/", async (c) => {
     const batchDate = c.req.query("date");

@@ -37,7 +37,7 @@ async function toggleReadEvent(
 
 export function createFeishuCardRouter(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   const router = new Hono<{ Bindings: Env }>();
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl;
 
   router.post("/", async (c) => {
     const rawBody = await c.req.text();

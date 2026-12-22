@@ -14,7 +14,7 @@ import { type AppOptions, type Env, type InterestRow, serializeInterest } from "
 
 export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl;
 
   app.get("/health", (c) => c.json({ ok: true }));
 
@@ -33,9 +33,16 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   app.route("/api/papers", createPapersRouter(options));
   app.route("/api/stats", createStatsRouter());
   app.post("/api/sync/bitable", async (c) => {
-    const feishu = new FeishuClient(c.env, fetchImpl);
-    const counts = await syncBitableAll(c.env.DB, c.env, feishu);
-    return c.json(counts);
+    try {
+      const feishu = new FeishuClient(c.env, fetchImpl);
+      const counts = await syncBitableAll(c.env.DB, c.env, feishu);
+      return c.json(counts);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : String(err) },
+        500
+      );
+    }
   });
 
   return app;
@@ -44,7 +51,7 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
 export async function handleScheduled(
   cron: string,
   env: Env,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl?: typeof fetch
 ): Promise<void> {
   const feishu = new FeishuClient(env, fetchImpl);
 

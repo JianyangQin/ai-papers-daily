@@ -24,7 +24,7 @@ export async function submitPaperRequest(
     submitted_by?: string;
     push_feishu?: boolean;
   },
-  fetchImpl: typeof fetch = fetch
+  fetchImpl?: typeof fetch
 ): Promise<SubmitPaperResult> {
   const arxivId = normalizeArxivId(payload.arxiv_url_or_id);
   const existing = await db
@@ -147,7 +147,7 @@ export async function queryPapersWithStats(
 
 export function createPapersRouter(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   const router = new Hono<{ Bindings: Env }>();
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl;
 
   router.get("/", async (c) => {
     const date = c.req.query("date");

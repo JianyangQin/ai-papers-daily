@@ -4,13 +4,14 @@ export async function triggerGithubWorkflow(
   env: Env,
   workflowFile: string,
   inputs: Record<string, string>,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl?: typeof fetch
 ): Promise<void> {
+  const doFetch = fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
   if (!env.GITHUB_TOKEN || !env.GITHUB_REPO) {
     throw new Error("GITHUB_TOKEN and GITHUB_REPO are required to trigger GitHub Actions");
   }
   const url = `https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/${workflowFile}/dispatches`;
-  const resp = await fetchImpl(url, {
+  const resp = await doFetch(url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${env.GITHUB_TOKEN}`,

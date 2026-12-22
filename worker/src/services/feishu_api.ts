@@ -11,10 +11,14 @@ export interface FeishuUserProfile {
 export class FeishuClient {
   private cachedTenantToken: { token: string; expiresAt: number } | null = null;
 
+  private readonly fetchImpl: typeof fetch;
+
   constructor(
     private readonly env: Env,
-    private readonly fetchImpl: typeof fetch = fetch
-  ) {}
+    fetchImpl?: typeof fetch
+  ) {
+    this.fetchImpl = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+  }
 
   async getAppAndTenantToken(): Promise<{ appToken: string; tenantToken: string }> {
     const resp = await this.fetchImpl(`${FEISHU_BASE}/auth/v3/app_access_token/internal`, {

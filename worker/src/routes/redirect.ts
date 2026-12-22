@@ -73,7 +73,7 @@ function fallbackUrlForMissingPaper(paperId: string): string | null {
 
 export function createRedirectRouter(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   const router = new Hono<{ Bindings: Env }>();
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl;
 
   router.get("/r/:paper_id", async (c) => {
     const paperId = c.req.param("paper_id");
