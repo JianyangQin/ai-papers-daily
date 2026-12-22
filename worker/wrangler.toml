@@ -5,7 +5,7 @@ compatibility_date = "2024-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "ai-papers-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "d0fcc02a-7e92-43c7-8ad5-f4b87b4e06dc"
 migrations_dir = "migrations"
 
 [triggers]
@@ -13,6 +13,6 @@ migrations_dir = "migrations"
 crons = ["0 14 * * *", "0 10 * * 5"]
 
 [vars]
-SITE_BASE_URL = "https://your-project.pages.dev"
-WORKER_BASE_URL = "https://ai-papers-worker.your-subdomain.workers.dev"
-GITHUB_REPO = "owner/ai-papers"
+SITE_BASE_URL = "https://ai-papers-daily.pages.dev"
+WORKER_BASE_URL = "https://ai-papers-worker.jianyangqin-papers.workers.dev"
+GITHUB_REPO = "JianyangQin/ai-papers-daily"
