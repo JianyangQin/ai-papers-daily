@@ -176,6 +176,10 @@ def run_daily_pipeline(
                 print(f"[daily] Fallback paper {fb.arxiv_id} failed: {err}", file=sys.stderr)
 
         published = [pub for _, pub in results]
+        if not published and not dry_run:
+            raise RuntimeError(
+                f"All candidate papers failed to generate analysis (candidates={len(ranked)})"
+            )
         if dry_run or not published:
             return published
 

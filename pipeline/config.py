@@ -18,6 +18,14 @@ def _env_int(name: str, default: int) -> int:
     return int(val) if val else default
 
 
+def _normalize_openai_base_url(raw: str) -> str:
+    url = raw.strip().rstrip("/")
+    for suffix in ("/chat/completions", "/completions"):
+        if url.endswith(suffix):
+            url = url[: -len(suffix)].rstrip("/")
+    return url or "https://api.openai.com/v1"
+
+
 @dataclass
 class Settings:
     openai_api_key: str = ""
@@ -41,7 +49,9 @@ class Settings:
     def from_env(cls) -> "Settings":
         return cls(
             openai_api_key=_env_str("OPENAI_API_KEY"),
-            openai_base_url=_env_str("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
+            openai_base_url=_normalize_openai_base_url(
+                _env_str("OPENAI_BASE_URL", "https://api.openai.com/v1")
+            ),
             fast_model=_env_str("FAST_MODEL", "gpt-4o-mini"),
             writer_model=_env_str("WRITER_MODEL", "gpt-4o"),
             worker_base_url=_env_str("WORKER_BASE_URL").rstrip("/"),
