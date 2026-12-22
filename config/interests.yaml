@@ -311,3 +311,112 @@ interests:
     weight: 1.2
     status: active
     source: preset
+
+  # === 新增深度机理 / 可证明安全 / 多智能体治理 / 仿真与数据方向 ===
+  - id: mechanistic-interp
+    name: 机理可解释性与激活干预
+    categories:
+      - cs.LG
+      - cs.CL
+      - cs.AI
+    keywords:
+      - mechanistic interpretability
+      - sparse autoencoder
+      - representation engineering
+      - activation steering
+      - circuit discovery
+      - linear probing
+      - feature superposition
+      - attribution patching
+      - steering vector
+      - concept erasure
+    weight: 1.3
+    status: active
+    source: preset
+
+  - id: formal-verification
+    name: 形式化验证与可证明安全
+    categories:
+      - cs.LO
+      - cs.PL
+      - cs.CR
+      - cs.AI
+    keywords:
+      - formal verification
+      - neuro-symbolic
+      - theorem proving
+      - lean 4
+      - smt solver
+      - certified safety
+      - provable safety
+      - verified execution
+      - formal specification
+      - policy verification
+    weight: 1.2
+    status: active
+    source: preset
+
+  - id: multi-agent-governance
+    name: 多智能体博弈与治理
+    categories:
+      - cs.MA
+      - cs.GT
+      - cs.AI
+      - cs.CR
+    keywords:
+      - multi-agent governance
+      - agent collusion
+      - game theory
+      - mechanism design
+      - incentive alignment
+      - trust protocol
+      - reputation system
+      - collective risk
+      - cooperative ai
+      - agent coordination
+    weight: 1.2
+    status: active
+    source: preset
+
+  - id: world-models-sim
+    name: 世界模型与可控仿真环境
+    categories:
+      - cs.AI
+      - cs.LG
+      - cs.CV
+      - cs.RO
+    keywords:
+      - world model
+      - world simulation
+      - agent environment
+      - environment synthesis
+      - simulation red teaming
+      - interactive simulation
+      - digital twin
+      - synthetic environment
+      - dynamics modeling
+    weight: 1.1
+    status: active
+    source: preset
+
+  - id: synthetic-data
+    name: 合成数据与数据工程
+    categories:
+      - cs.LG
+      - cs.CL
+      - cs.AI
+      - cs.DB
+    keywords:
+      - synthetic data
+      - data curation
+      - data filtering
+      - model collapse
+      - data attribution
+      - data mixing
+      - self-generated data
+      - dataset pruning
+      - data provenance
+      - contamination detection
+    weight: 1.1
+    status: active
+    source: preset

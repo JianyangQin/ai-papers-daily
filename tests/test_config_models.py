@@ -45,7 +45,7 @@ def test_paper_id_and_site_url() -> None:
 
 def test_load_preset_interests() -> None:
     interests = load_preset_interests(Path("config/interests.yaml"))
-    assert len(interests) == 15
+    assert len(interests) == 20
     assert all(i.status == "active" and i.source == "preset" for i in interests)
     assert all(i.categories and i.keywords for i in interests)
 
