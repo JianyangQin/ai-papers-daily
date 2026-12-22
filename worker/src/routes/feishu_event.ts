@@ -10,7 +10,9 @@ import {
   type AppOptions,
   type Env,
   type InterestRow,
+  type TrackedEntityRow,
   serializeInterest,
+  serializeTrackedEntity,
   slugifyInterestId,
 } from "../types.js";
 import { submitPaperRequest } from "./papers.js";
@@ -172,6 +174,152 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
         return;
       }
 
+      if (cmd === "/authors" || cmd === "/watchlist") {
+        const { results } = await c.env.DB.prepare(
+          "SELECT * FROM tracked_entities WHERE status = 'active' ORDER BY kind ASC, boost DESC, name ASC"
+        ).all<TrackedEntityRow>();
+        const items = results.map(serializeTrackedEntity);
+        const authors = items.filter((i) => i.kind === "author");
+        const orgs = items.filter((i) => i.kind === "affiliation");
+        const sections: string[] = [];
+        if (authors.length) {
+          sections.push(
+            `🌟 关注学者 (${authors.length} 位)：\n` +
+              authors.map((a) => `• ${a.display_name} (${a.name}) [+${a.boost}]`).join("\n")
+          );
+        }
+        if (orgs.length) {
+          sections.push(
+            `🏛️ 关注机构/实验室 (${orgs.length} 家)：\n` +
+              orgs.map((o) => `• ${o.display_name} (${o.name}) [+${o.boost}]`).join("\n")
+          );
+        }
+        await feishu.replyMessage(
+          messageId,
+          { text: sections.length ? sections.join("\n\n") : "暂无关注学者或机构。" },
+          "text"
+        );
+        return;
+      }
+
+      if (cmd.startsWith("/author add ")) {
+        const parts = cmd
+          .slice("/author add ".length)
+          .split("|")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const name = parts[0];
+        if (!name) {
+          await feishu.replyMessage(
+            messageId,
+            { text: "用法：/author add 英文署名 [| 中文名或机构] [| 别名1,别名2]" },
+            "text"
+          );
+          return;
+        }
+        const displayName = parts[1] || name;
+        const aliases = parts[2]
+          ? parts[2].split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+          : [];
+        const id = `author-${slugifyInterestId(name)}`;
+        const now = new Date().toISOString();
+
+        await c.env.DB.prepare(
+          `INSERT INTO tracked_entities (
+             id, kind, name, display_name, aliases_json, affiliation, boost, status, source, updated_at
+           ) VALUES (?, 'author', ?, ?, ?, '', 2.5, 'active', 'manual', ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             display_name = excluded.display_name,
+             aliases_json = excluded.aliases_json,
+             status = 'active',
+             updated_at = excluded.updated_at`
+        )
+          .bind(id, name, displayName, JSON.stringify(aliases), now)
+          .run();
+
+        await feishu.replyMessage(
+          messageId,
+          { text: `✅ 已加入关注学者：${displayName}（arXiv 署名: ${name}，id: ${id}，加权 +2.5）。` },
+          "text"
+        );
+        return;
+      }
+
+      if (cmd.startsWith("/author rm ")) {
+        const key = cmd.slice("/author rm ".length).trim();
+        const idGuess = key.startsWith("author-") ? key : `author-${slugifyInterestId(key)}`;
+        const res = await c.env.DB.prepare(
+          "UPDATE tracked_entities SET status = 'disabled', updated_at = ? WHERE kind = 'author' AND (id = ? OR LOWER(name) = LOWER(?))"
+        )
+          .bind(new Date().toISOString(), idGuess, key)
+          .run();
+        const text = res.meta.changes
+          ? `✅ 已取消关注学者：${key}`
+          : `⚠️ 未找到对应关注学者：${key}`;
+        await feishu.replyMessage(messageId, { text }, "text");
+        return;
+      }
+
+      if (cmd.startsWith("/org add ")) {
+        const parts = cmd
+          .slice("/org add ".length)
+          .split("|")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const name = parts[0];
+        if (!name) {
+          await feishu.replyMessage(
+            messageId,
+            { text: "用法：/org add 机构英文名 [| 中文简称] [| 别名1,别名2]" },
+            "text"
+          );
+          return;
+        }
+        const displayName = parts[1] || name;
+        const aliases = parts[2]
+          ? parts[2].split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+          : [];
+        const id = `org-${slugifyInterestId(name)}`;
+        const now = new Date().toISOString();
+
+        await c.env.DB.prepare(
+          `INSERT INTO tracked_entities (
+             id, kind, name, display_name, aliases_json, affiliation, boost, status, source, updated_at
+           ) VALUES (?, 'affiliation', ?, ?, ?, ?, 1.2, 'active', 'manual', ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             display_name = excluded.display_name,
+             aliases_json = excluded.aliases_json,
+             status = 'active',
+             updated_at = excluded.updated_at`
+        )
+          .bind(id, name, displayName, JSON.stringify(aliases), displayName, now)
+          .run();
+
+        await feishu.replyMessage(
+          messageId,
+          { text: `✅ 已加入关注机构/实验室：${displayName}（匹配词: ${name}，id: ${id}，加权 +1.2）。` },
+          "text"
+        );
+        return;
+      }
+
+      if (cmd.startsWith("/org rm ")) {
+        const key = cmd.slice("/org rm ".length).trim();
+        const idGuess = key.startsWith("org-") ? key : `org-${slugifyInterestId(key)}`;
+        const res = await c.env.DB.prepare(
+          "UPDATE tracked_entities SET status = 'disabled', updated_at = ? WHERE kind = 'affiliation' AND (id = ? OR LOWER(name) = LOWER(?))"
+        )
+          .bind(new Date().toISOString(), idGuess, key)
+          .run();
+        const text = res.meta.changes
+          ? `✅ 已取消关注机构：${key}`
+          : `⚠️ 未找到对应关注机构：${key}`;
+        await feishu.replyMessage(messageId, { text }, "text");
+        return;
+      }
+
       if (cmd === "/rank") {
         const lb = await getLeaderboard(c.env.DB, "week");
         const { results: suggested } = await c.env.DB.prepare(
@@ -207,7 +355,7 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
       await feishu.replyMessage(
         messageId,
         {
-          text: "可用指令：\n• /add <arxiv链接或ID>\n• /topics\n• /topic add <名称> | <关键词> [| cs.AI]\n• /rank\n• /me",
+          text: "可用指令：\n• /add <arxiv链接或ID>\n• /topics\n• /topic add <名称> | <关键词> [| cs.AI]\n• /authors（查看关注学者与机构）\n• /author add <英文署名> | <中文名(机构)> [| 别名]\n• /author rm <英文署名或ID>\n• /org add <机构英文名> | <中文名> [| 别名]\n• /rank\n• /me",
         },
         "text"
       );

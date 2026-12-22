@@ -1,0 +1,470 @@
+# Tracked AI/Agent Safety researchers & labs (arXiv author backfill + ranking boost + card highlight)
+# Managed via Git (preset), Worker REST API (/api/watchlist), or Feishu commands (/authors, /author add, /org add).
+
+authors:
+  # === 清华大学 (Tsinghua) ===
+  - id: author-jun-zhu
+    name: Jun Zhu
+    display_name: 朱军 (清华)
+    affiliation: Tsinghua University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yinpeng-dong
+    name: Yinpeng Dong
+    display_name: 董胤蓬 (清华)
+    affiliation: Tsinghua University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-minlie-huang
+    name: Minlie Huang
+    display_name: 黄民烈 (清华)
+    affiliation: Tsinghua University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-haixin-duan
+    name: Haixin Duan
+    display_name: 段海新 (清华)
+    affiliation: Tsinghua University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-baojun-liu
+    name: Baojun Liu
+    display_name: 刘保君 (清华)
+    affiliation: Tsinghua University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-chao-zhang
+    name: Chao Zhang
+    display_name: 张超 (清华)
+    affiliation: Tsinghua University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-peng-cui
+    name: Peng Cui
+    display_name: 崔鹏 (清华)
+    affiliation: Tsinghua University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 北京大学 / 前瞻院 (PKU) ===
+  - id: author-yaodong-yang
+    name: Yaodong Yang
+    display_name: 杨耀东 (北大)
+    affiliation: Peking University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yi-zeng
+    name: Yi Zeng
+    display_name: 曾毅 (中科院/前瞻院)
+    affiliation: Beijing Institute of AI Safety and Governance
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 浙江大学 (ZJU) ===
+  - id: author-kui-ren
+    name: Kui Ren
+    display_name: 任奎 (浙大)
+    affiliation: Zhejiang University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-shouling-ji
+    name: Shouling Ji
+    display_name: 纪守领 (浙大)
+    affiliation: Zhejiang University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-zhan-qin
+    name: Zhan Qin
+    display_name: 秦湛 (浙大)
+    affiliation: Zhejiang University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yajin-zhou
+    name: Yajin Zhou
+    display_name: 周亚金 (浙大)
+    affiliation: Zhejiang University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 上海交通大学 (SJTU) ===
+  - id: author-dawu-gu
+    name: Dawu Gu
+    display_name: 谷大武 (上交)
+    affiliation: Shanghai Jiao Tong University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-haojin-zhu
+    name: Haojin Zhu
+    display_name: 朱浩瑾 (上交)
+    affiliation: Shanghai Jiao Tong University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-junchi-yan
+    name: Junchi Yan
+    display_name: 严骏驰 (上交)
+    affiliation: Shanghai Jiao Tong University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-weinan-zhang
+    name: Weinan Zhang
+    display_name: 张伟楠 (上交)
+    affiliation: Shanghai Jiao Tong University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 上海 AI Lab & 中科院信工所 ===
+  - id: author-jing-shao
+    name: Jing Shao
+    display_name: 邵婧 (上海 AI Lab)
+    affiliation: Shanghai AI Laboratory
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yu-qiao
+    name: Yu Qiao
+    display_name: 乔宇 (上海 AI Lab)
+    affiliation: Shanghai AI Laboratory
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-kai-chen
+    name: Kai Chen
+    display_name: 陈恺 (中科院信工所/上海 AI Lab)
+    affiliation: CAS IIE / Shanghai AI Laboratory
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-guozhu-meng
+    name: Guozhu Meng
+    display_name: 孟国柱 (中科院信工所)
+    affiliation: Institute of Information Engineering, CAS
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 国内其他强校 AI 安全代表学者 ===
+  - id: author-yugang-jiang
+    name: Yu-Gang Jiang
+    display_name: 姜育刚 (复旦)
+    affiliation: Fudan University
+    aliases:
+      - Yugang Jiang
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-xingjun-ma
+    name: Xingjun Ma
+    display_name: 马兴军 (复旦)
+    affiliation: Fudan University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-min-yang
+    name: Min Yang
+    display_name: 杨珉 (复旦)
+    affiliation: Fudan University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-xianglong-liu
+    name: Xianglong Liu
+    display_name: 刘祥龙 (北航)
+    affiliation: Beihang University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-qian-wang
+    name: Qian Wang
+    display_name: 王骞 (武大)
+    affiliation: Wuhan University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-chao-shen
+    name: Chao Shen
+    display_name: 沈超 (西交)
+    affiliation: Xi'an Jiaotong University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-weiming-zhang
+    name: Weiming Zhang
+    display_name: 张卫明 (中科大)
+    affiliation: USTC
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-xiaochun-cao
+    name: Xiaochun Cao
+    display_name: 操晓春 (中山大学)
+    affiliation: Sun Yat-sen University
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 海外 AI / Agent Safety 顶流学者 ===
+  - id: author-dawn-song
+    name: Dawn Song
+    display_name: Dawn Song (UC Berkeley)
+    affiliation: UC Berkeley
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-bo-li
+    name: Bo Li
+    display_name: Bo Li (UChicago)
+    affiliation: University of Chicago
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-nicholas-carlini
+    name: Nicholas Carlini
+    display_name: Nicholas Carlini (DeepMind)
+    affiliation: Google DeepMind
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-florian-tramer
+    name: Florian Tramèr
+    display_name: Florian Tramèr (ETH Zurich)
+    affiliation: ETH Zurich
+    aliases:
+      - Florian Tramer
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-zico-kolter
+    name: J. Zico Kolter
+    display_name: Zico Kolter (CMU)
+    affiliation: Carnegie Mellon University
+    aliases:
+      - Zico Kolter
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-chaowei-xiao
+    name: Chaowei Xiao
+    display_name: Chaowei Xiao (UW-Madison/NVIDIA)
+    affiliation: UW-Madison
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yang-zhang
+    name: Yang Zhang
+    display_name: Yang Zhang (CISPA)
+    affiliation: CISPA
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-neil-gong
+    name: Neil Zhenqiang Gong
+    display_name: Neil Gong (Duke)
+    affiliation: Duke University
+    aliases:
+      - Neil Gong
+    boost: 2.5
+    status: active
+    source: preset
+
+affiliations:
+  - id: org-tsinghua
+    name: Tsinghua University
+    display_name: 清华大学
+    aliases:
+      - Tsinghua
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-pku
+    name: Peking University
+    display_name: 北京大学
+    aliases: []
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-zju
+    name: Zhejiang University
+    display_name: 浙江大学
+    aliases: []
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-sjtu
+    name: Shanghai Jiao Tong University
+    display_name: 上海交通大学
+    aliases: []
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-shanghai-ai-lab
+    name: Shanghai AI Laboratory
+    display_name: 上海 AI Lab
+    aliases:
+      - Shanghai Artificial Intelligence Laboratory
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-zhongguancun-lab
+    name: Zhongguancun Laboratory
+    display_name: 中关村实验室
+    aliases:
+      - Zhongguancun Lab
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-cas-iie
+    name: Chinese Academy of Sciences
+    display_name: 中科院
+    aliases:
+      - Institute of Information Engineering
+      - Institute of Automation, Chinese Academy of Sciences
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-fudan
+    name: Fudan University
+    display_name: 复旦大学
+    aliases: []
+    boost: 1.1
+    status: active
+    source: preset
+
+  - id: org-tencent
+    name: Tencent
+    display_name: 腾讯安全/AI
+    aliases:
+      - Zhuque Lab
+      - Xuanwu Lab
+      - Tencent Security
+      - Tencent AI Lab
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-alibaba
+    name: Alibaba
+    display_name: 阿里/通义
+    aliases:
+      - Alibaba Cloud
+      - Qwen Team
+      - Alibaba Group
+      - DAMO Academy
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-ant-group
+    name: Ant Group
+    display_name: 蚂蚁集团 (蚁天鉴)
+    aliases:
+      - Ant Research
+      - AntX-Shield
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-sangfor
+    name: Sangfor
+    display_name: 深信服
+    aliases:
+      - Sangfor Technologies
+      - Qianlima Lab
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-bytedance
+    name: ByteDance
+    display_name: 字节跳动
+    aliases:
+      - ByteDance Seed
+    boost: 1.1
+    status: active
+    source: preset

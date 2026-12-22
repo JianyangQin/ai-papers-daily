@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import yaml
 
-from pipeline.models import Interest
+from pipeline.models import Interest, TrackedEntity
 
 
 def _env_str(name: str, default: str = "") -> str:
@@ -44,6 +44,7 @@ class Settings:
     auto_activate_interests: bool = False
     papers_dir: Path = Path("papers")
     presets_path: Path = Path("config/interests.yaml")
+    authors_preset_path: Path = Path("config/authors.yaml")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -67,6 +68,7 @@ class Settings:
             in {"1", "true", "yes"},
             papers_dir=Path(_env_str("PAPERS_DIR", "papers")),
             presets_path=Path(_env_str("INTERESTS_PRESET_PATH", "config/interests.yaml")),
+            authors_preset_path=Path(_env_str("AUTHORS_PRESET_PATH", "config/authors.yaml")),
         )
 
 
@@ -74,3 +76,15 @@ def load_preset_interests(path: Path) -> list[Interest]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     items = raw.get("interests", [])
     return [Interest.from_dict(item) for item in items]
+
+
+def load_preset_watchlist(path: Path) -> list[TrackedEntity]:
+    if not path.exists():
+        return []
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    entities: list[TrackedEntity] = []
+    for item in raw.get("authors", []):
+        entities.append(TrackedEntity.from_dict(item, default_kind="author"))
+    for item in raw.get("affiliations", []):
+        entities.append(TrackedEntity.from_dict(item, default_kind="affiliation"))
+    return entities

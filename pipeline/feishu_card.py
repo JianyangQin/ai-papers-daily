@@ -5,7 +5,7 @@ from typing import Any
 from urllib.parse import quote
 import httpx
 
-from pipeline.models import CandidatePaper, PublishedPaper
+from pipeline.models import CandidatePaper, PublishedPaper, format_paper_highlights
 
 FEISHU_API_BASE = "https://open.feishu.cn/open-apis"
 
@@ -30,10 +30,12 @@ def build_daily_card_json(
 
     for idx, p in enumerate(papers, start=1):
         elements.append({"tag": "hr"})
+        badge = p.highlights or format_paper_highlights(p.matched_authors, p.matched_affiliations)
+        badge_line = f"\n{badge}" if badge else ""
         elements.append(
             {
                 "tag": "markdown",
-                "content": f"**#{idx} [{p.topic}] {p.title_zh}**\n{p.summary_short}",
+                "content": f"**#{idx} [{p.topic}] {p.title_zh}**{badge_line}\n{p.summary_short}",
             }
         )
         elements.append(
@@ -165,6 +167,10 @@ def build_single_paper_card_json(
     site_base_url: str,
 ) -> dict[str, Any]:
     submitter = f"团队成员推荐 ({paper.submitted_by})" if paper.submitted_by else "手动提交"
+    badge = paper.highlights or format_paper_highlights(
+        paper.matched_authors, paper.matched_affiliations
+    )
+    badge_line = f"\n{badge}" if badge else ""
     return {
         "schema": "2.0",
         "config": {"wide_screen_mode": True},
@@ -177,7 +183,7 @@ def build_single_paper_card_json(
                 {
                     "tag": "markdown",
                     "content": (
-                        f"**{paper.title_zh}**\n*{paper.title}*\n\n"
+                        f"**{paper.title_zh}**\n*{paper.title}*{badge_line}\n\n"
                         f"{paper.summary_short}\n\n来源：{submitter}"
                     ),
                 },
@@ -292,7 +298,15 @@ def build_candidate_picker_card_json(
                         "elements": [
                             {
                                 "tag": "markdown",
-                                "content": f"**#{idx} [{c.primary_topic}] {c.title}** (`{c.score:.1f}`)\n{c.reason_zh}",
+                                "content": (
+                                    f"**#{idx} [{c.primary_topic}] {c.title}** (`{c.score:.1f}`)"
+                                    + (
+                                        f"\n{format_paper_highlights(c.matched_authors, c.matched_affiliations)}"
+                                        if (c.matched_authors or c.matched_affiliations)
+                                        else ""
+                                    )
+                                    + f"\n{c.reason_zh}"
+                                ),
                             }
                         ],
                     },
@@ -342,7 +356,10 @@ def render_wechat_digest(
     lines = [f"【AI 论文每日精选 Top {len(papers)} · {batch_date}】", ""]
     for idx, p in enumerate(papers, start=1):
         url = tracking_url(worker_base_url, p.paper_id, "wechat")
+        badge = p.highlights or format_paper_highlights(p.matched_authors, p.matched_affiliations)
         lines.append(f"{idx}. [{p.topic}] {p.title_zh}")
+        if badge:
+            lines.append(f"   {badge}")
         lines.append(f"   亮点：{p.summary_short}")
         lines.append(f"   阅读：{url}")
         lines.append("")

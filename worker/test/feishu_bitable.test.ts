@@ -222,8 +222,41 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       keywords_json: '["robotics","manipulation"]',
     });
 
-    // /topics, /rank, /me
-    for (const [idx, cmd] of ["/topics", "/rank", "/me"].entries()) {
+    // /author add, /org add, /authors, /author rm
+    await app.request(
+      "/feishu/event",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          makeMsgEvent("evt_a1", "om_a1", "@bot /author add Yinpeng Dong | 董胤蓬 (清华)")
+        ),
+      },
+      env
+    );
+    await app.request(
+      "/feishu/event",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          makeMsgEvent("evt_o1", "om_o1", "@bot /org add Sangfor | 深信服 | Qianlima Lab")
+        ),
+      },
+      env
+    );
+    const trackedAuthor = await db
+      .prepare("SELECT id, name, display_name, status FROM tracked_entities WHERE id = 'author-yinpeng-dong'")
+      .first<{ id: string; name: string; display_name: string; status: string }>();
+    expect(trackedAuthor).toEqual({
+      id: "author-yinpeng-dong",
+      name: "Yinpeng Dong",
+      display_name: "董胤蓬 (清华)",
+      status: "active",
+    });
+
+    // /topics, /authors, /rank, /me, /author rm
+    for (const [idx, cmd] of ["/topics", "/authors", "/rank", "/me", "/author rm Yinpeng Dong"].entries()) {
       const r = await app.request(
         "/feishu/event",
         {
@@ -235,7 +268,11 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       );
       expect(r.status).toBe(200);
     }
-    expect(replies.length).toBeGreaterThanOrEqual(5);
+    const disabledAuthor = await db
+      .prepare("SELECT status FROM tracked_entities WHERE id = 'author-yinpeng-dong'")
+      .first<{ status: string }>();
+    expect(disabledAuthor?.status).toBe("disabled");
+    expect(replies.length).toBeGreaterThanOrEqual(9);
   });
 
   it("syncs 3 Bitable tables idempotently, resolves bidirectional interest conflicts, and retries on 429", async () => {

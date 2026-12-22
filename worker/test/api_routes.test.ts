@@ -289,4 +289,77 @@ describe("Worker REST APIs (interests, candidates, papers, submit)", () => {
     });
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
+
+  it("supports full CRUD on /api/watchlist for tracked authors and affiliations", async () => {
+    const db = createTestD1();
+    const env = createTestEnv(db);
+    const app = createApp();
+
+    const createAuthor = await app.request(
+      "/api/watchlist",
+      {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          id: "author-yinpeng-dong",
+          kind: "author",
+          name: "Yinpeng Dong",
+          display_name: "董胤蓬 (清华)",
+          affiliation: "Tsinghua University",
+          boost: 2.5,
+        }),
+      },
+      env
+    );
+    expect(createAuthor.status).toBe(201);
+
+    const createOrg = await app.request(
+      "/api/watchlist",
+      {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          kind: "affiliation",
+          name: "Tencent",
+          display_name: "腾讯安全/AI",
+          aliases: ["Zhuque Lab", "Xuanwu Lab"],
+          boost: 1.2,
+        }),
+      },
+      env
+    );
+    expect(createOrg.status).toBe(201);
+
+    const listAuthors = await app.request(
+      "/api/watchlist?kind=author&status=active",
+      { headers: authHeaders() },
+      env
+    );
+    const authorBody = (await listAuthors.json()) as {
+      items: Array<{ id: string; display_name: string; boost: number }>;
+    };
+    expect(authorBody.items).toHaveLength(1);
+    expect(authorBody.items[0].display_name).toBe("董胤蓬 (清华)");
+
+    const patchRes = await app.request(
+      "/api/watchlist/author-yinpeng-dong",
+      {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ boost: 3.0, status: "disabled" }),
+      },
+      env
+    );
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as { item: { boost: number; status: string } };
+    expect(patched.item.boost).toBe(3.0);
+    expect(patched.item.status).toBe("disabled");
+
+    const delRes = await app.request(
+      "/api/watchlist/author-yinpeng-dong",
+      { method: "DELETE", headers: authHeaders() },
+      env
+    );
+    expect(delRes.status).toBe(200);
+  });
 });

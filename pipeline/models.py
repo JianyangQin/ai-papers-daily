@@ -93,6 +93,59 @@ class Interest:
 
 
 @dataclass
+class TrackedEntity:
+    id: str
+    kind: str  # "author" | "affiliation"
+    name: str
+    display_name: str = ""
+    aliases: list[str] = field(default_factory=list)
+    affiliation: str = ""
+    boost: float = 2.5
+    status: str = "active"
+    source: str = "preset"
+    updated_at: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.display_name:
+            self.display_name = self.name
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], default_kind: str = "author") -> "TrackedEntity":
+        kind = str(data.get("kind") or default_kind)
+        default_boost = 1.2 if kind == "affiliation" else 2.5
+        return cls(
+            id=str(data["id"]),
+            kind=kind,
+            name=str(data["name"]),
+            display_name=str(data.get("display_name") or data["name"]),
+            aliases=[str(a) for a in data.get("aliases", []) if str(a).strip()],
+            affiliation=str(data.get("affiliation") or ""),
+            boost=float(data.get("boost", default_boost)),
+            status=str(data.get("status", "active")),
+            source=str(data.get("source", "preset")),
+            updated_at=str(data.get("updated_at", "")),
+        )
+
+
+def format_paper_highlights(
+    matched_authors: list[str] | None = None,
+    matched_affiliations: list[str] | None = None,
+) -> str:
+    """Format Feishu/WeChat highlight badge string for matched tracked authors & orgs."""
+    parts: list[str] = []
+    authors = [a for a in (matched_authors or []) if a]
+    orgs = [o for o in (matched_affiliations or []) if o]
+    if authors:
+        parts.append(f"🌟 关注学者：{'、'.join(authors[:4])}")
+    if orgs:
+        parts.append(f"🏛️ 关注机构：{'、'.join(orgs[:3])}")
+    return " · ".join(parts)
+
+
+@dataclass
 class CandidatePaper:
     arxiv_id: str
     title: str
@@ -107,6 +160,8 @@ class CandidatePaper:
     reason_zh: str = ""
     status: str = "pending"
     selected_by: str = ""
+    matched_authors: list[str] = field(default_factory=list)
+    matched_affiliations: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -123,6 +178,8 @@ class CandidatePaper:
             "reason_zh": self.reason_zh,
             "status": self.status,
             "selected_by": self.selected_by,
+            "matched_authors": self.matched_authors,
+            "matched_affiliations": self.matched_affiliations,
         }
 
     @classmethod
@@ -141,6 +198,8 @@ class CandidatePaper:
             reason_zh=str(data.get("reason_zh", "")),
             status=str(data.get("status", "pending")),
             selected_by=str(data.get("selected_by") or ""),
+            matched_authors=[str(a) for a in data.get("matched_authors", [])],
+            matched_affiliations=[str(o) for o in data.get("matched_affiliations", [])],
         )
 
 
@@ -174,6 +233,9 @@ class PublishedPaper:
     source_type: str = "auto"
     submitted_by: str = ""
     rel_path: str = ""
+    highlights: str = ""
+    matched_authors: list[str] = field(default_factory=list)
+    matched_affiliations: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -193,4 +255,7 @@ class PublishedPaper:
             source_type=str(data.get("source_type", "auto")),
             submitted_by=str(data.get("submitted_by") or ""),
             rel_path=str(data.get("rel_path") or ""),
+            highlights=str(data.get("highlights") or ""),
+            matched_authors=[str(a) for a in data.get("matched_authors", [])],
+            matched_affiliations=[str(o) for o in data.get("matched_affiliations", [])],
         )

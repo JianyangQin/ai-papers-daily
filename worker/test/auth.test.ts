@@ -78,7 +78,7 @@ describe("Worker foundation, D1 schema, and auth", () => {
     expect(await decryptFeishuPayload(b64, encryptKey)).toBe(body);
   });
 
-  it("creates all 7 D1 tables and enforces Bearer auth on /api/*", async () => {
+  it("creates all 8 D1 tables and enforces Bearer auth on /api/*", async () => {
     const db = createTestD1();
     const tables = await db
       .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
@@ -87,6 +87,7 @@ describe("Worker foundation, D1 schema, and auth", () => {
     expect(names).toEqual(
       new Set([
         "interests",
+        "tracked_entities",
         "candidates",
         "papers",
         "users",

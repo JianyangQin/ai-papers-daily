@@ -4,8 +4,9 @@ import json
 import math
 import re
 from typing import Any
+import unicodedata
 
-from pipeline.models import CandidatePaper, Interest, normalize_arxiv_id
+from pipeline.models import CandidatePaper, Interest, TrackedEntity, normalize_arxiv_id
 
 
 def merge_and_dedup(
@@ -47,9 +48,65 @@ def merge_and_dedup(
     return list(merged.values())
 
 
+def _norm_person(name: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", name)
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(re.findall(r"[a-z0-9]+", ascii_only.lower()))
+
+
+def match_watchlist(
+    paper: CandidatePaper,
+    watchlist: list[TrackedEntity] | None,
+    extra_text: str = "",
+) -> tuple[list[str], list[str], float]:
+    """Match paper authors and abstract/affiliation text against tracked scholars & orgs."""
+    if not watchlist:
+        return [], [], 0.0
+
+    paper_author_norms = {_norm_person(a) for a in paper.authors if a.strip()}
+    haystack = f"{paper.title}\n{paper.abstract}\n{extra_text}".strip()
+
+    matched_authors: list[str] = []
+    matched_orgs: list[str] = []
+    author_bonus = 0.0
+    org_bonus = 0.0
+
+    for entity in watchlist:
+        if entity.status != "active":
+            continue
+        names = [entity.name, *entity.aliases]
+        if entity.kind == "author":
+            target_norms = {_norm_person(n) for n in names if n.strip()}
+            if paper_author_norms & target_norms:
+                label = entity.display_name or entity.name
+                if label not in matched_authors:
+                    matched_authors.append(label)
+                    author_bonus = min(author_bonus + max(entity.boost, 0.0), 3.5)
+        elif entity.kind == "affiliation" and haystack:
+            for alias in names:
+                cleaned = alias.strip()
+                if not cleaned:
+                    continue
+                pattern = re.compile(
+                    rf"(?<![A-Za-z0-9]){re.escape(cleaned)}(?![A-Za-z0-9])",
+                    re.IGNORECASE,
+                )
+                if pattern.search(haystack):
+                    label = entity.display_name or entity.name
+                    if label not in matched_orgs:
+                        matched_orgs.append(label)
+                        org_bonus = min(org_bonus + max(entity.boost, 0.0), 1.5)
+                    break
+
+    total_bonus = round(author_bonus + org_bonus, 3)
+    return matched_authors, matched_orgs, total_bonus
+
+
 def _heuristic_score(
-    paper: CandidatePaper, interests: list[Interest]
-) -> tuple[float, str]:
+    paper: CandidatePaper,
+    interests: list[Interest],
+    watchlist: list[TrackedEntity] | None = None,
+) -> tuple[float, str, float]:
     haystack = f"{paper.title} {paper.abstract}".lower()
     best_score = 0.0
     best_topic = interests[0].name if interests else "其他"
@@ -65,8 +122,13 @@ def _heuristic_score(
 
     hf_bonus = min(paper.hf_upvotes / 20.0, 2.0)
     code_bonus = 0.5 if paper.github_url else 0.0
-    total = round(best_score + hf_bonus + code_bonus, 3)
-    return total, best_topic
+    m_authors, m_orgs, watch_bonus = match_watchlist(paper, watchlist)
+    if m_authors:
+        paper.matched_authors = m_authors
+    if m_orgs:
+        paper.matched_affiliations = m_orgs
+    total = round(best_score + hf_bonus + code_bonus + watch_bonus, 3)
+    return total, best_topic, watch_bonus
 
 
 def _extract_json_array(text: str) -> list[dict[str, Any]]:
@@ -91,15 +153,16 @@ def coarse_rank_candidates(
     fast_model: str,
     top_k: int = 25,
     pre_filter_limit: int = 60,
+    watchlist: list[TrackedEntity] | None = None,
 ) -> list[CandidatePaper]:
-    """Two-step coarse filter: deterministic heuristic -> FAST_MODEL batch scoring -> Top K."""
+    """Two-step coarse filter: deterministic heuristic (+ watchlist boost) -> FAST_MODEL batch scoring -> Top K."""
     if not papers:
         return []
 
-    heuristics: dict[str, tuple[float, str]] = {}
+    heuristics: dict[str, tuple[float, str, float]] = {}
     for p in papers:
-        h_score, topic = _heuristic_score(p, interests)
-        heuristics[p.arxiv_id] = (h_score, topic)
+        h_score, topic, watch_bonus = _heuristic_score(p, interests, watchlist=watchlist)
+        heuristics[p.arxiv_id] = (h_score, topic, watch_bonus)
         p.score = h_score
         p.primary_topic = p.primary_topic or topic
 
@@ -110,7 +173,12 @@ def coarse_rank_candidates(
         batch = shortlist[start : start + 10]
         if llm_client is None:
             for p in batch:
-                p.reason_zh = p.reason_zh or f"匹配关注方向「{p.primary_topic}」"
+                author_note = (
+                    f"（🌟 关注学者：{'、'.join(p.matched_authors[:2])}）"
+                    if p.matched_authors
+                    else ""
+                )
+                p.reason_zh = p.reason_zh or f"匹配关注方向「{p.primary_topic}」{author_note}"
             continue
 
         batch_items = [
@@ -119,6 +187,7 @@ def coarse_rank_candidates(
                 "title": p.title,
                 "abstract": p.abstract[:900],
                 "hf_upvotes": p.hf_upvotes,
+                "tracked_authors": p.matched_authors,
             }
             for p in batch
         ]
@@ -147,7 +216,7 @@ def coarse_rank_candidates(
                     continue
 
             for p in batch:
-                h_score, h_topic = heuristics[p.arxiv_id]
+                h_score, h_topic, watch_bonus = heuristics[p.arxiv_id]
                 s = scored_map.get(p.arxiv_id)
                 if s:
                     llm_avg = (
@@ -155,7 +224,10 @@ def coarse_rank_candidates(
                         + float(s.get("practicality", 5)) * 0.3
                         + float(s.get("relevance", 5)) * 0.3
                     )
-                    p.score = round(llm_avg * 0.75 + min(h_score, 10.0) * 0.25, 3)
+                    p.score = round(
+                        llm_avg * 0.75 + min(h_score, 10.0) * 0.25 + min(watch_bonus, 3.5) * 0.6,
+                        3,
+                    )
                     cand_topic = str(s.get("primary_topic", "")).strip()
                     p.primary_topic = cand_topic if cand_topic in topic_names else h_topic
                     p.reason_zh = str(s.get("reason_zh", "")).strip() or f"方向「{p.primary_topic}」高相关性论文"
@@ -164,7 +236,7 @@ def coarse_rank_candidates(
         except Exception:
             # Graceful fallback to heuristic scores on malformed LLM output or transient error
             for p in batch:
-                h_score, h_topic = heuristics[p.arxiv_id]
+                h_score, h_topic, _ = heuristics[p.arxiv_id]
                 p.score = h_score
                 p.primary_topic = p.primary_topic or h_topic
                 p.reason_zh = p.reason_zh or f"匹配关注方向「{h_topic}」"

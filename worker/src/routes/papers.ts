@@ -193,15 +193,16 @@ export function createPapersRouter(options: AppOptions = {}): Hono<{ Bindings: E
       await c.env.DB.prepare(
         `INSERT INTO papers (
            paper_id, arxiv_id, title, title_zh, topic, published_date,
-           site_url, arxiv_url, summary_short, source_type, submitted_by,
+           site_url, arxiv_url, summary_short, highlights, source_type, submitted_by,
            feishu_message_id, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(arxiv_id) DO UPDATE SET
            title = excluded.title,
            title_zh = excluded.title_zh,
            topic = excluded.topic,
            site_url = excluded.site_url,
            summary_short = excluded.summary_short,
+           highlights = excluded.highlights,
            feishu_message_id = COALESCE(excluded.feishu_message_id, papers.feishu_message_id)`
       )
         .bind(
@@ -214,6 +215,7 @@ export function createPapersRouter(options: AppOptions = {}): Hono<{ Bindings: E
           p.site_url ?? "",
           p.arxiv_url ?? `https://arxiv.org/abs/${arxivId}`,
           p.summary_short ?? "",
+          p.highlights ?? "",
           p.source_type ?? "auto",
           p.submitted_by ?? null,
           p.feishu_message_id ?? null,

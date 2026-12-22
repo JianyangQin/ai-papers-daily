@@ -9,7 +9,7 @@ from typing import Any, Callable
 from openai import OpenAI
 
 from pipeline.client_worker import WorkerClient
-from pipeline.config import Settings, load_preset_interests
+from pipeline.config import Settings, load_preset_interests, load_preset_watchlist
 from pipeline.extractor import extract_paper_content
 from pipeline.feishu_card import (
     build_candidate_picker_card_json,
@@ -17,10 +17,21 @@ from pipeline.feishu_card import (
     render_wechat_digest,
     send_feishu_card,
 )
-from pipeline.fetchers.arxiv import fetch_arxiv_papers
+from pipeline.fetchers.arxiv import fetch_arxiv_papers, fetch_arxiv_papers_by_authors
 from pipeline.fetchers.hf_daily import fetch_hf_daily_papers
-from pipeline.models import CandidatePaper, ExtractedPaper, Interest, PublishedPaper
-from pipeline.ranking import coarse_rank_candidates, merge_and_dedup, select_top_papers
+from pipeline.models import (
+    CandidatePaper,
+    ExtractedPaper,
+    Interest,
+    PublishedPaper,
+    TrackedEntity,
+)
+from pipeline.ranking import (
+    coarse_rank_candidates,
+    match_watchlist,
+    merge_and_dedup,
+    select_top_papers,
+)
 from pipeline.writer import parse_article_frontmatter, write_paper_analysis
 
 
@@ -94,6 +105,18 @@ def run_daily_pipeline(
             print("[daily] No active interests configured; skipping.", file=sys.stderr)
             return []
 
+        watchlist: list[TrackedEntity] = []
+        try:
+            if wc is not None and hasattr(wc, "get_active_watchlist"):
+                watchlist = wc.get_active_watchlist(
+                    seed_path=None if dry_run else settings.authors_preset_path
+                )
+            else:
+                watchlist = load_preset_watchlist(settings.authors_preset_path)
+        except Exception as err:
+            print(f"[daily] Warning: failed to fetch watchlist from Worker: {err}", file=sys.stderr)
+            watchlist = load_preset_watchlist(settings.authors_preset_path)
+
         if from_candidates and wc is not None:
             ranked = wc.get_candidates(today)
         else:
@@ -108,8 +131,13 @@ def run_daily_pipeline(
                 raw_candidates = fetch_candidates_fn(interests)
             else:
                 arxiv_papers = fetch_arxiv_papers(interests)
+                author_papers = fetch_arxiv_papers_by_authors(watchlist) if watchlist else []
                 hf_map = fetch_hf_daily_papers(days=2)
-                raw_candidates = merge_and_dedup(arxiv_papers, hf_map, published_ids=published_ids)
+                raw_candidates = merge_and_dedup(
+                    [*arxiv_papers, *author_papers],
+                    hf_map,
+                    published_ids=published_ids,
+                )
 
             if rank_candidates_fn is not None:
                 ranked = rank_candidates_fn(raw_candidates, interests)
@@ -120,6 +148,7 @@ def run_daily_pipeline(
                     llm_client=llm,
                     fast_model=settings.fast_model,
                     top_k=settings.candidate_pool_size,
+                    watchlist=watchlist,
                 )
 
             if wc is not None and not dry_run and ranked:
@@ -146,6 +175,14 @@ def run_daily_pipeline(
 
         def _process_one(cand: CandidatePaper) -> tuple[str, PublishedPaper]:
             extracted = extractor(cand.arxiv_id)
+            if watchlist:
+                m_authors, m_orgs, _ = match_watchlist(
+                    cand, watchlist, extra_text=extracted.affiliations
+                )
+                if m_authors:
+                    cand.matched_authors = m_authors
+                if m_orgs:
+                    cand.matched_affiliations = m_orgs
             return write_paper_analysis(
                 paper=cand,
                 extracted=extracted,

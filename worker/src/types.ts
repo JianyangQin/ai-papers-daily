@@ -39,6 +39,32 @@ export interface InterestDTO {
   updated_at: string;
 }
 
+export interface TrackedEntityRow {
+  id: string;
+  kind: "author" | "affiliation";
+  name: string;
+  display_name: string;
+  aliases_json: string;
+  affiliation: string;
+  boost: number;
+  status: "active" | "disabled";
+  source: "preset" | "manual";
+  updated_at: string;
+}
+
+export interface TrackedEntityDTO {
+  id: string;
+  kind: "author" | "affiliation";
+  name: string;
+  display_name: string;
+  aliases: string[];
+  affiliation: string;
+  boost: number;
+  status: "active" | "disabled";
+  source: "preset" | "manual";
+  updated_at: string;
+}
+
 export interface CandidateRow {
   id: number;
   batch_date: string;
@@ -65,6 +91,7 @@ export interface PaperRow {
   site_url: string;
   arxiv_url: string;
   summary_short: string;
+  highlights?: string;
   source_type: string;
   submitted_by: string | null;
   feishu_message_id: string | null;
@@ -131,6 +158,21 @@ export function serializeInterest(row: InterestRow): InterestDTO {
     categories: JSON.parse(row.categories_json) as string[],
     keywords: JSON.parse(row.keywords_json) as string[],
     weight: row.weight,
+    status: row.status,
+    source: row.source,
+    updated_at: row.updated_at,
+  };
+}
+
+export function serializeTrackedEntity(row: TrackedEntityRow): TrackedEntityDTO {
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    display_name: row.display_name || row.name,
+    aliases: JSON.parse(row.aliases_json || "[]") as string[],
+    affiliation: row.affiliation || "",
+    boost: row.boost,
     status: row.status,
     source: row.source,
     updated_at: row.updated_at,

@@ -7,6 +7,7 @@ import { createInterestsRouter } from "./routes/interests.js";
 import { createPapersRouter } from "./routes/papers.js";
 import { createRedirectRouter } from "./routes/redirect.js";
 import { createStatsRouter } from "./routes/stats.js";
+import { createWatchlistRouter } from "./routes/watchlist.js";
 import { syncBitableAll } from "./services/bitable_sync.js";
 import { FeishuClient } from "./services/feishu_api.js";
 import { buildWeeklyLeaderboardCard, getLeaderboard } from "./services/leaderboard.js";
@@ -29,6 +30,7 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   app.use("/api/*", requireBearerAuth);
   app.get("/api/ping", (c) => c.json({ ok: true }));
   app.route("/api/interests", createInterestsRouter());
+  app.route("/api/watchlist", createWatchlistRouter());
   app.route("/api/candidates", createCandidatesRouter(options));
   app.route("/api/papers", createPapersRouter(options));
   app.route("/api/stats", createStatsRouter());

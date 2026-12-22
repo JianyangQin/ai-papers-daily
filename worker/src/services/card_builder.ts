@@ -20,9 +20,10 @@ export function buildDailyCard(
 
   papers.forEach((paper, idx) => {
     elements.push({ tag: "hr" });
+    const badgeLine = paper.highlights ? `\n${paper.highlights}` : "";
     elements.push({
       tag: "markdown",
-      content: `**#${idx + 1} [${paper.topic}] ${paper.title_zh}**\n${paper.summary_short}`,
+      content: `**#${idx + 1} [${paper.topic}] ${paper.title_zh}**${badgeLine}\n${paper.summary_short}`,
     });
     elements.push({
       tag: "column_set",
@@ -158,7 +159,7 @@ export function buildSinglePaperCard(
       elements: [
         {
           tag: "markdown",
-          content: `**${paper.title_zh}**\n*${paper.title}*\n\n${paper.summary_short}\n\n来源：${paper.submitted_by ? `团队成员推荐 (${paper.submitted_by})` : "手动提交"}`,
+          content: `**${paper.title_zh}**\n*${paper.title}*${paper.highlights ? `\n${paper.highlights}` : ""}\n\n${paper.summary_short}\n\n来源：${paper.submitted_by ? `团队成员推荐 (${paper.submitted_by})` : "手动提交"}`,
         },
         { tag: "hr" },
         {

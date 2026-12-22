@@ -9,6 +9,7 @@ from pipeline.models import (
     ExtractedPaper,
     PublishedPaper,
     build_site_url,
+    format_paper_highlights,
     make_article_stem,
     make_paper_id,
     normalize_arxiv_id,
@@ -77,13 +78,16 @@ def write_paper_analysis(
         else "无原生配图 URL（请勿编造图片链接）"
     )
 
+    highlights = format_paper_highlights(paper.matched_authors, paper.matched_affiliations)
+    highlight_hint = f"\n- 特别标注: {highlights}" if highlights else ""
+
     prompt = f"""你是顶级 AI 论文深度专栏作者（风格参考 shibing624/ai-paper-analysis：准确、克制、深入浅出、敢给判断，绝不编造数字）。
 请基于下面提供的论文全文，撰写一篇中文深度解读文章，直接输出纯 Markdown（不要加 YAML frontmatter，不要包在代码块里）。
 
 必须严格包含以下结构：
 1. 一级标题 `# <有信息量的中文标题>`
 2. 核心摘要引用块：`> **核心摘要**：用 2~3 句话概括核心痛点、方法本质、最关键量化结果与你的一句独立判断。`
-3. `## 论文信息` 列表：包含标题、作者、机构、提交日期、论文链接（{arxiv_url}）、代码/项目链接（如有）、研究方向（{topic}）。
+3. `## 论文信息` 列表：包含标题、作者、机构、提交日期、论文链接（{arxiv_url}）、代码/项目链接（如有）、研究方向（{topic}）；若下方提供了「特别标注」，请在列表中单独一行展示。
 4. 分节深度拆解（建议 4~5 节）：
    - 一、核心问题与动机（讲清旧方法的结构性软肋）
    - 二、核心方法拆解（讲透机制与关键公式，使用标准 `$...$` / `$$...$$` LaTeX）
@@ -98,7 +102,7 @@ def write_paper_analysis(
 - 发布日期: {paper.published or published_date}
 - 论文链接: {arxiv_url}
 - 代码/主页: {paper.github_url or extracted.project_url or "未注明"}
-- 关注方向: {topic}
+- 关注方向: {topic}{highlight_hint}
 
 === 可用原生配图 ===
 {figures_hint}
@@ -140,6 +144,12 @@ def write_paper_analysis(
         "submitted_by": submitted_by,
         "summary_short": summary_short,
     }
+    if paper.matched_authors:
+        frontmatter["matched_authors"] = paper.matched_authors
+    if paper.matched_affiliations:
+        frontmatter["matched_affiliations"] = paper.matched_affiliations
+    if highlights:
+        frontmatter["highlights"] = highlights
     fm_yaml = yaml.safe_dump(frontmatter, allow_unicode=True, sort_keys=False).strip()
     full_md = f"---\n{fm_yaml}\n---\n\n{body}\n"
 
@@ -156,5 +166,8 @@ def write_paper_analysis(
         source_type=source_type,
         submitted_by=submitted_by,
         rel_path=rel_path,
+        highlights=highlights,
+        matched_authors=list(paper.matched_authors),
+        matched_affiliations=list(paper.matched_affiliations),
     )
     return full_md, published

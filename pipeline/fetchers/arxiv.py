@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import re
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 import httpx
 
-from pipeline.models import CandidatePaper, Interest, normalize_arxiv_id
+from pipeline.models import CandidatePaper, Interest, TrackedEntity, normalize_arxiv_id
 
 ATOM_NS = {"atom": "http://www.w3.org/2005/Atom"}
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
@@ -114,6 +115,82 @@ def fetch_arxiv_papers(
             for paper in parse_arxiv_atom(resp.text):
                 dt = _parse_iso_dt(paper.published)
                 if dt is not None and dt < cutoff:
+                    continue
+                if paper.arxiv_id not in seen:
+                    seen[paper.arxiv_id] = paper
+    finally:
+        if own_client:
+            http.close()
+
+    return list(seen.values())
+
+
+def _normalize_person_name(name: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", name)
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    tokens = re.findall(r"[a-z0-9]+", ascii_only.lower())
+    return " ".join(tokens)
+
+
+def fetch_arxiv_papers_by_authors(
+    watchlist: list[TrackedEntity],
+    lookback_hours: int = 48,
+    max_results_per_batch: int = 30,
+    client: httpx.Client | None = None,
+    now: datetime | None = None,
+) -> list[CandidatePaper]:
+    """Backfill recent arXiv papers authored by tracked researchers (exact normalized name filter)."""
+    active_authors = [
+        e for e in watchlist if e.kind == "author" and e.status == "active" and e.name.strip()
+    ]
+    if not active_authors:
+        return []
+
+    target_norm_names: set[str] = set()
+    query_names: list[str] = []
+    for entity in active_authors:
+        for raw_name in [entity.name, *entity.aliases]:
+            cleaned = raw_name.strip()
+            if not cleaned:
+                continue
+            norm = _normalize_person_name(cleaned)
+            if norm and norm not in target_norm_names:
+                target_norm_names.add(norm)
+                query_names.append(cleaned)
+
+    own_client = client is None
+    http = client or httpx.Client(timeout=30.0, follow_redirects=True)
+    ref_now = now or datetime.now(timezone.utc)
+    effective_hours = max(lookback_hours, 72) if ref_now.weekday() in {0, 6} else lookback_hours
+    cutoff = ref_now - timedelta(hours=effective_hours)
+
+    seen: dict[str, CandidatePaper] = {}
+    try:
+        for idx in range(0, len(query_names), 6):
+            chunk = query_names[idx : idx + 6]
+            query = " OR ".join(f'au:"{name}"' for name in chunk)
+            resp: httpx.Response | None = None
+            for attempt in range(3):
+                resp = http.get(
+                    ARXIV_API_URL,
+                    params={
+                        "search_query": query,
+                        "sortBy": "submittedDate",
+                        "sortOrder": "descending",
+                        "max_results": max_results_per_batch,
+                    },
+                )
+                if resp.status_code not in {429, 503}:
+                    break
+                time.sleep(min(1.5 * (attempt + 1), 5.0))
+            if resp is None or resp.status_code >= 400:
+                continue
+            for paper in parse_arxiv_atom(resp.text):
+                dt = _parse_iso_dt(paper.published)
+                if dt is not None and dt < cutoff:
+                    continue
+                paper_author_norms = {_normalize_person_name(a) for a in paper.authors}
+                if not (paper_author_norms & target_norm_names):
                     continue
                 if paper.arxiv_id not in seen:
                     seen[paper.arxiv_id] = paper

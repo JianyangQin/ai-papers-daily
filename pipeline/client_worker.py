@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import Any
 import httpx
 
-from pipeline.config import load_preset_interests
-from pipeline.models import CandidatePaper, Interest, PublishedPaper
+from pipeline.config import load_preset_interests, load_preset_watchlist
+from pipeline.models import CandidatePaper, Interest, PublishedPaper, TrackedEntity
 
 
 class WorkerClient:
@@ -67,6 +67,45 @@ class WorkerClient:
         for item in presets:
             self.create_interest(item)
         return self.get_interests(status="active")
+
+    def get_watchlist(
+        self, kind: str | None = None, status: str | None = None
+    ) -> list[TrackedEntity]:
+        params: dict[str, str] = {}
+        if kind:
+            params["kind"] = kind
+        if status:
+            params["status"] = status
+        resp = self._client.get(
+            f"{self.base_url}/api/watchlist",
+            params=params,
+            headers=self._headers(),
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        return [TrackedEntity.from_dict(item) for item in data.get("items", [])]
+
+    def create_tracked_entity(self, entity: TrackedEntity) -> TrackedEntity:
+        resp = self._client.post(
+            f"{self.base_url}/api/watchlist",
+            json=entity.to_dict(),
+            headers=self._headers(),
+        )
+        resp.raise_for_status()
+        return TrackedEntity.from_dict(resp.json()["item"])
+
+    def get_active_watchlist(self, seed_path: Path | None = None) -> list[TrackedEntity]:
+        active = self.get_watchlist(status="active")
+        if active or seed_path is None or not seed_path.exists():
+            return active
+
+        all_existing = self.get_watchlist()
+        if all_existing:
+            return []
+
+        for item in load_preset_watchlist(seed_path):
+            self.create_tracked_entity(item)
+        return self.get_watchlist(status="active")
 
     def get_published_arxiv_ids(self, page_size: int = 200) -> set[str]:
         ids: set[str] = set()
