@@ -480,6 +480,671 @@ authors:
     status: active
     source: preset
 
+  # === 持续学习与自我进化 (RSI) ===
+  - id: author-jurgen-schmidhuber
+    name: Jürgen Schmidhuber
+    display_name: Jürgen Schmidhuber (IDSIA/KAUST)
+    affiliation: IDSIA / KAUST
+    topics:
+      - 持续学习与自我进化 (RSI)
+      - 世界模型与可控仿真环境
+      - 新兴前沿与有趣探索
+    aliases:
+      - Juergen Schmidhuber
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jeff-clune
+    name: Jeff Clune
+    display_name: Jeff Clune (UBC)
+    affiliation: University of British Columbia
+    topics:
+      - 持续学习与自我进化 (RSI)
+      - 新兴前沿与有趣探索
+      - AI 安全与对齐
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-chelsea-finn
+    name: Chelsea Finn
+    display_name: Chelsea Finn (Stanford/PI)
+    affiliation: Stanford University
+    topics:
+      - 持续学习与自我进化 (RSI)
+      - 强化学习与推理
+      - 多模态与 VLM
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yu-sun
+    name: Yu Sun
+    display_name: Yu Sun (Stanford/TTT)
+    affiliation: Stanford University
+    topics:
+      - 持续学习与自我进化 (RSI)
+      - LLM 架构与训练
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-dawei-zhou
+    name: Da-Wei Zhou
+    display_name: 周大蔚 (南大 LAMDA)
+    affiliation: Nanjing University
+    topics:
+      - 持续学习与自我进化 (RSI)
+    aliases:
+      - Dawei Zhou
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-david-ha
+    name: David Ha
+    display_name: David Ha (Sakana AI)
+    affiliation: Sakana AI
+    topics:
+      - 持续学习与自我进化 (RSI)
+      - 世界模型与可控仿真环境
+      - 新兴前沿与有趣探索
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 机理可解释性与激活干预 ===
+  - id: author-chris-olah
+    name: Chris Olah
+    display_name: Chris Olah (Anthropic)
+    affiliation: Anthropic
+    topics:
+      - 机理可解释性与激活干预
+      - AI 安全与对齐
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-neel-nanda
+    name: Neel Nanda
+    display_name: Neel Nanda (DeepMind/METR)
+    affiliation: Google DeepMind / METR
+    topics:
+      - 机理可解释性与激活干预
+      - AI 安全与对齐
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-samuel-marks
+    name: Samuel Marks
+    display_name: Samuel Marks (Anthropic)
+    affiliation: Anthropic
+    topics:
+      - 机理可解释性与激活干预
+      - 红队与安全评测
+      - AI 安全与对齐
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 形式化验证与可证明安全 ===
+  - id: author-martin-vechev
+    name: Martin Vechev
+    display_name: Martin Vechev (ETH Zurich)
+    affiliation: ETH Zurich
+    topics:
+      - 形式化验证与可证明安全
+      - AI 安全与对齐
+      - 智能体攻防
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-clark-barrett
+    name: Clark Barrett
+    display_name: Clark Barrett (Stanford)
+    affiliation: Stanford University
+    topics:
+      - 形式化验证与可证明安全
+      - AI 安全与对齐
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-armando-solar-lezama
+    name: Armando Solar-Lezama
+    display_name: Armando Solar-Lezama (MIT)
+    affiliation: MIT
+    topics:
+      - 形式化验证与可证明安全
+      - AI 工程实践与系统
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 多智能体博弈与治理 ===
+  - id: author-vincent-conitzer
+    name: Vincent Conitzer
+    display_name: Vincent Conitzer (CMU)
+    affiliation: Carnegie Mellon University
+    topics:
+      - 多智能体博弈与治理
+      - AI 安全与对齐
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-tuomas-sandholm
+    name: Tuomas Sandholm
+    display_name: Tuomas Sandholm (CMU)
+    affiliation: Carnegie Mellon University
+    topics:
+      - 多智能体博弈与治理
+      - 强化学习与推理
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jakob-foerster
+    name: Jakob Foerster
+    display_name: Jakob Foerster (Oxford)
+    affiliation: University of Oxford
+    topics:
+      - 多智能体博弈与治理
+      - 强化学习与推理
+      - Agent 智能体
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jun-wang
+    name: Jun Wang
+    display_name: 汪军 (UCL)
+    affiliation: University College London
+    topics:
+      - 多智能体博弈与治理
+      - 强化学习与推理
+      - Agent 智能体
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 世界模型与可控仿真环境 ===
+  - id: author-yann-lecun
+    name: Yann LeCun
+    display_name: Yann LeCun (AMI/NYU)
+    affiliation: NYU / AMI Labs
+    topics:
+      - 世界模型与可控仿真环境
+      - 新兴前沿与有趣探索
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-fei-fei-li
+    name: Fei-Fei Li
+    display_name: 李飞飞 (Stanford/World Labs)
+    affiliation: Stanford University / World Labs
+    topics:
+      - 世界模型与可控仿真环境
+      - 多模态与 VLM
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-danijar-hafner
+    name: Danijar Hafner
+    display_name: Danijar Hafner (Dreamer)
+    affiliation: Independent / Google DeepMind
+    topics:
+      - 世界模型与可控仿真环境
+      - 强化学习与推理
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jim-fan
+    name: Linxi Fan
+    display_name: Jim Fan 范麟熙 (NVIDIA)
+    affiliation: NVIDIA GEAR
+    topics:
+      - 世界模型与可控仿真环境
+      - Agent 智能体
+      - 多模态与 VLM
+    aliases:
+      - Jim Fan
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 合成数据与数据工程 / 模型蒸馏 ===
+  - id: author-yejin-choi
+    name: Yejin Choi
+    display_name: Yejin Choi (Stanford)
+    affiliation: Stanford University
+    topics:
+      - 合成数据与数据工程
+      - 模型蒸馏与知识迁移
+      - 强化学习与推理
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-ludwig-schmidt
+    name: Ludwig Schmidt
+    display_name: Ludwig Schmidt (Stanford)
+    affiliation: Stanford University
+    topics:
+      - 合成数据与数据工程
+      - 模型蒸馏与知识迁移
+      - LLM 架构与训练
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-tatsunori-hashimoto
+    name: Tatsunori Hashimoto
+    display_name: Tatsunori Hashimoto (Stanford)
+    affiliation: Stanford University
+    topics:
+      - 合成数据与数据工程
+      - 模型蒸馏与知识迁移
+      - AI 安全与对齐
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-luke-zettlemoyer
+    name: Luke Zettlemoyer
+    display_name: Luke Zettlemoyer (UW/Meta)
+    affiliation: University of Washington / Meta FAIR
+    topics:
+      - 模型蒸馏与知识迁移
+      - RAG 与记忆系统
+      - LLM 架构与训练
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-wayne-xin-zhao
+    name: Wayne Xin Zhao
+    display_name: 赵鑫 (人大)
+    affiliation: Renmin University of China
+    topics:
+      - 合成数据与数据工程
+      - 模型蒸馏与知识迁移
+      - RAG 与记忆系统
+    aliases:
+      - Xin Zhao
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jirong-wen
+    name: Ji-Rong Wen
+    display_name: 文继荣 (人大)
+    affiliation: Renmin University of China
+    topics:
+      - RAG 与记忆系统
+      - 合成数据与数据工程
+      - Agent 智能体
+    aliases:
+      - Jirong Wen
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === RAG 与记忆系统 / Agent / 推理 ===
+  - id: author-danqi-chen
+    name: Danqi Chen
+    display_name: 陈丹琦 (Princeton)
+    affiliation: Princeton University
+    topics:
+      - RAG 与记忆系统
+      - LLM 架构与训练
+      - 模型蒸馏与知识迁移
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-zhicheng-dou
+    name: Zhicheng Dou
+    display_name: 窦志成 (人大)
+    affiliation: Renmin University of China
+    topics:
+      - RAG 与记忆系统
+      - Agent 智能体
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-percy-liang
+    name: Percy Liang
+    display_name: Percy Liang (Stanford CRFM)
+    affiliation: Stanford University
+    topics:
+      - RAG 与记忆系统
+      - Agent 智能体
+      - 强化学习与推理
+      - 红队与安全评测
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-zhiyuan-liu
+    name: Zhiyuan Liu
+    display_name: 刘知远 (清华)
+    affiliation: Tsinghua University
+    topics:
+      - RAG 与记忆系统
+      - Agent 智能体
+      - 模型蒸馏与知识迁移
+      - LLM 架构与训练
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-maosong-sun
+    name: Maosong Sun
+    display_name: 孙茂松 (清华)
+    affiliation: Tsinghua University
+    topics:
+      - RAG 与记忆系统
+      - LLM 架构与训练
+      - 持续学习与自我进化 (RSI)
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-shunyu-yao
+    name: Shunyu Yao
+    display_name: 姚顺雨 (OpenAI/Princeton)
+    affiliation: OpenAI / Princeton
+    topics:
+      - Agent 智能体
+      - 强化学习与推理
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-xipeng-qiu
+    name: Xipeng Qiu
+    display_name: 邱锡鹏 (复旦)
+    affiliation: Fudan University
+    topics:
+      - LLM 架构与训练
+      - Agent 智能体
+      - 强化学习与推理
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-junyang-lin
+    name: Junyang Lin
+    display_name: 林俊旸 (阿里 Qwen)
+    affiliation: Alibaba Qwen
+    topics:
+      - LLM 架构与训练
+      - 模型蒸馏与知识迁移
+      - 强化学习与推理
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === AI 工程实践与系统 / LLM 架构 ===
+  - id: author-ion-stoica
+    name: Ion Stoica
+    display_name: Ion Stoica (UC Berkeley)
+    affiliation: UC Berkeley
+    topics:
+      - AI 工程实践与系统
+      - Agent 智能体
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-tri-dao
+    name: Tri Dao
+    display_name: Tri Dao (Princeton)
+    affiliation: Princeton University
+    topics:
+      - AI 工程实践与系统
+      - LLM 架构与训练
+      - 新兴前沿与有趣探索
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-song-han
+    name: Song Han
+    display_name: 韩松 (MIT)
+    affiliation: MIT
+    topics:
+      - AI 工程实践与系统
+      - 模型蒸馏与知识迁移
+      - LLM 架构与训练
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-tianqi-chen
+    name: Tianqi Chen
+    display_name: 陈天奇 (CMU)
+    affiliation: Carnegie Mellon University
+    topics:
+      - AI 工程实践与系统
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jidong-zhai
+    name: Jidong Zhai
+    display_name: 翟季冬 (清华)
+    affiliation: Tsinghua University
+    topics:
+      - AI 工程实践与系统
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-albert-gu
+    name: Albert Gu
+    display_name: Albert Gu (CMU/Mamba)
+    affiliation: Carnegie Mellon University
+    topics:
+      - LLM 架构与训练
+      - 新兴前沿与有趣探索
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 时序与时空预测 / 图学习 ===
+  - id: author-mingsheng-long
+    name: Mingsheng Long
+    display_name: 龙明盛 (清华)
+    affiliation: Tsinghua University
+    topics:
+      - 时序与时空预测
+      - 世界模型与可控仿真环境
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yu-zheng
+    name: Yu Zheng
+    display_name: 郑宇 (西南交大/京东)
+    affiliation: Southwest Jiaotong University
+    topics:
+      - 时序与时空预测
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-yuxuan-liang
+    name: Yuxuan Liang
+    display_name: 梁宇轩 (港科大广州)
+    affiliation: HKUST (Guangzhou)
+    topics:
+      - 时序与时空预测
+      - 图学习
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jie-tang
+    name: Jie Tang
+    display_name: 唐杰 (清华)
+    affiliation: Tsinghua University
+    topics:
+      - 图学习
+      - LLM 架构与训练
+      - RAG 与记忆系统
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-jure-leskovec
+    name: Jure Leskovec
+    display_name: Jure Leskovec (Stanford)
+    affiliation: Stanford University
+    topics:
+      - 图学习
+      - 时序与时空预测
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-michael-bronstein
+    name: Michael M. Bronstein
+    display_name: Michael Bronstein (Oxford)
+    affiliation: University of Oxford
+    topics:
+      - 图学习
+      - 新兴前沿与有趣探索
+    aliases:
+      - Michael Bronstein
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-petar-velickovic
+    name: Petar Veličković
+    display_name: Petar Veličković (DeepMind)
+    affiliation: Google DeepMind
+    topics:
+      - 图学习
+      - 强化学习与推理
+    aliases:
+      - Petar Velickovic
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-shirui-pan
+    name: Shirui Pan
+    display_name: 潘世瑞 (Griffith)
+    affiliation: Griffith University
+    topics:
+      - 图学习
+      - 时序与时空预测
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  # === 多模态与 VLM / 新兴前沿 ===
+  - id: author-kaiming-he
+    name: Kaiming He
+    display_name: 何恺明 (MIT)
+    affiliation: MIT
+    topics:
+      - 多模态与 VLM
+      - 新兴前沿与有趣探索
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-saining-xie
+    name: Saining Xie
+    display_name: 谢赛宁 (NYU)
+    affiliation: New York University
+    topics:
+      - 多模态与 VLM
+      - 世界模型与可控仿真环境
+      - 新兴前沿与有趣探索
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-ziwei-liu
+    name: Ziwei Liu
+    display_name: 刘子纬 (NTU)
+    affiliation: Nanyang Technological University
+    topics:
+      - 多模态与 VLM
+      - 世界模型与可控仿真环境
+    aliases: []
+    boost: 2.5
+    status: active
+    source: preset
+
+  - id: author-junyan-zhu
+    name: Jun-Yan Zhu
+    display_name: 朱俊彦 (CMU)
+    affiliation: Carnegie Mellon University
+    topics:
+      - 多模态与 VLM
+      - 世界模型与可控仿真环境
+    aliases:
+      - Junyan Zhu
+    boost: 2.5
+    status: active
+    source: preset
+
 affiliations:
   - id: org-tsinghua
     name: Tsinghua University
@@ -653,6 +1318,98 @@ affiliations:
       - AI 工程实践与系统
     aliases:
       - ByteDance Seed
+    boost: 1.1
+    status: active
+    source: preset
+
+  - id: org-deepseek
+    name: DeepSeek
+    display_name: DeepSeek (深度求索)
+    topics:
+      - 强化学习与推理
+      - 模型蒸馏与知识迁移
+      - LLM 架构与训练
+      - AI 工程实践与系统
+    aliases:
+      - DeepSeek-AI
+    boost: 1.3
+    status: active
+    source: preset
+
+  - id: org-anthropic
+    name: Anthropic
+    display_name: Anthropic
+    topics:
+      - AI 安全与对齐
+      - 机理可解释性与激活干预
+      - Agent 安全
+      - 红队与安全评测
+    aliases: []
+    boost: 1.3
+    status: active
+    source: preset
+
+  - id: org-openai
+    name: OpenAI
+    display_name: OpenAI
+    topics:
+      - 强化学习与推理
+      - AI 安全与对齐
+      - Agent 智能体
+      - 红队与安全评测
+    aliases: []
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-deepmind
+    name: Google DeepMind
+    display_name: Google DeepMind
+    topics:
+      - AI 安全与对齐
+      - 世界模型与可控仿真环境
+      - 强化学习与推理
+      - 新兴前沿与有趣探索
+    aliases:
+      - DeepMind
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-sakana
+    name: Sakana AI
+    display_name: Sakana AI
+    topics:
+      - 持续学习与自我进化 (RSI)
+      - 新兴前沿与有趣探索
+      - 世界模型与可控仿真环境
+    aliases: []
+    boost: 1.2
+    status: active
+    source: preset
+
+  - id: org-meta-fair
+    name: Meta FAIR
+    display_name: Meta FAIR
+    topics:
+      - 世界模型与可控仿真环境
+      - LLM 架构与训练
+      - 多模态与 VLM
+      - 合成数据与数据工程
+    aliases:
+      - FAIR at Meta
+    boost: 1.1
+    status: active
+    source: preset
+
+  - id: org-nju-lamda
+    name: Nanjing University
+    display_name: 南京大学 (LAMDA)
+    topics:
+      - 持续学习与自我进化 (RSI)
+      - 多模态与 VLM
+    aliases:
+      - LAMDA
     boost: 1.1
     status: active
     source: preset

@@ -166,8 +166,8 @@ def fetch_arxiv_papers_by_authors(
 
     seen: dict[str, CandidatePaper] = {}
     try:
-        for idx in range(0, len(query_names), 6):
-            chunk = query_names[idx : idx + 6]
+        for idx in range(0, len(query_names), 8):
+            chunk = query_names[idx : idx + 8]
             query = " OR ".join(f'au:"{name}"' for name in chunk)
             resp: httpx.Response | None = None
             for attempt in range(3):
