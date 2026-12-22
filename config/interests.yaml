@@ -1,7 +1,7 @@
 interests:
-  # === 核心高优方向（安全攻防 / 蒸馏 / 持续学习与 RSI） ===
+  # === 核心高优方向（安全 / 攻防 / 红队 / 持续学习与 RSI / 蒸馏） ===
   - id: agent-safety
-    name: Agent 安全与智能体攻防
+    name: Agent 安全
     categories:
       - cs.CR
       - cs.AI
@@ -9,23 +9,47 @@ interests:
       - cs.MA
     keywords:
       - agent safety
+      - safe agent
+      - sandboxing
+      - privilege escalation
+      - least privilege
+      - guardrail
+      - oversight
+      - ai control
+      - safe execution
+      - tool safety
+      - policy enforcement
+      - action verification
+    weight: 1.5
+    status: active
+    source: preset
+
+  - id: agent-attack-defense
+    name: 智能体攻防
+    categories:
+      - cs.CR
+      - cs.AI
+      - cs.CL
+      - cs.MA
+    keywords:
       - prompt injection
       - indirect prompt injection
       - tool hijacking
-      - computer use security
       - mcp security
-      - sandboxing
-      - privilege escalation
+      - memory poisoning
       - agent attack
       - agent defense
-      - guardrail
-      - browser agent
+      - computer use attack
+      - browser agent attack
+      - agent worm
+      - exfiltration
+      - multi-agent attack
     weight: 1.5
     status: active
     source: preset
 
   - id: ai-safety-alignment
-    name: AI 安全与对齐防护
+    name: AI 安全与对齐
     categories:
       - cs.CR
       - cs.AI
@@ -41,31 +65,29 @@ interests:
       - mechanistic interpretability
       - safety alignment
       - sleeper agent
-      - oversight
-      - ai control
       - constitutional ai
+      - scalable oversight
     weight: 1.4
     status: active
     source: preset
 
   - id: red-teaming-eval
-    name: 红队评测与对抗鲁棒性
+    name: 红队与安全评测
     categories:
       - cs.CR
       - cs.CL
       - cs.AI
     keywords:
       - red teaming
-      - jailbreak
-      - adversarial attack
-      - safety benchmark
       - automated red teaming
-      - vulnerability
-      - harmfulness
-      - backdoor
-      - data poisoning
+      - jailbreak
+      - safety benchmark
+      - dangerous capability
       - safety evaluation
-      - robustness
+      - model auditing
+      - harmfulness evaluation
+      - backdoor detection
+      - vulnerability assessment
     weight: 1.3
     status: active
     source: preset
@@ -114,9 +136,9 @@ interests:
     status: active
     source: preset
 
-  # === 通用核心 AI 方向与新兴前沿探索 ===
-  - id: agent-tools
-    name: Agent 与工具调用
+  # === 通用核心 AI / 工程 / 垂直方向与前沿探索 ===
+  - id: agent
+    name: Agent 智能体
     categories:
       - cs.AI
       - cs.CL
@@ -124,11 +146,35 @@ interests:
     keywords:
       - agent
       - multi-agent
+      - agentic
       - tool use
-      - function calling
-      - mcp
       - computer use
-      - agentic workflow
+      - gui agent
+      - long-horizon planning
+      - mcp
+      - environment interaction
+    weight: 1.0
+    status: active
+    source: preset
+
+  - id: ai-engineering
+    name: AI 工程实践与系统
+    categories:
+      - cs.SE
+      - cs.DC
+      - cs.LG
+      - cs.AI
+    keywords:
+      - inference optimization
+      - llm serving
+      - quantization
+      - kv cache compression
+      - speculative decoding
+      - context engineering
+      - agent harness
+      - software engineering
+      - production deployment
+      - mlops
     weight: 1.0
     status: active
     source: preset
@@ -151,20 +197,42 @@ interests:
     status: active
     source: preset
 
-  - id: coding-agent
-    name: 代码智能体与工程实践
+  - id: time-series-spatiotemporal
+    name: 时序与时空预测
     categories:
-      - cs.SE
-      - cs.CL
+      - cs.LG
+      - cs.AI
+      - stat.ML
+    keywords:
+      - time series
+      - time-series forecasting
+      - spatio-temporal
+      - spatiotemporal
+      - temporal foundation model
+      - traffic forecasting
+      - multivariate time series
+      - time series anomaly detection
+    weight: 1.0
+    status: active
+    source: preset
+
+  - id: graph-learning
+    name: 图学习
+    categories:
+      - cs.LG
+      - cs.SI
       - cs.AI
     keywords:
-      - coding agent
-      - software engineering
-      - swe-bench
-      - code generation
-      - program repair
-      - verifier
-    weight: 0.95
+      - graph neural network
+      - gnn
+      - graph learning
+      - graph foundation model
+      - graph transformer
+      - heterogeneous graph
+      - dynamic graph
+      - graph reasoning
+      - molecular graph
+    weight: 1.0
     status: active
     source: preset
 

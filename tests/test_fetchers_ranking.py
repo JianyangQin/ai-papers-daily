@@ -225,5 +225,5 @@ def test_worker_client_seeds_presets_when_empty() -> None:
     http = httpx.Client(transport=httpx.MockTransport(handler))
     wc = WorkerClient("https://w.example.workers.dev", "tok-123", client=http)
     interests = wc.get_active_interests(seed_path=Path("config/interests.yaml"))
-    assert len(interests) == 12
-    assert len(posted) == 12
+    assert len(interests) == 15
+    assert len(posted) == 15
