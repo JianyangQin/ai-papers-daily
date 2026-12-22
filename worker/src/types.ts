@@ -13,6 +13,7 @@ export interface Env {
   BITABLE_PAPERS_TABLE_ID?: string;
   BITABLE_USERS_TABLE_ID?: string;
   BITABLE_INTERESTS_TABLE_ID?: string;
+  BITABLE_WATCHLIST_TABLE_ID?: string;
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
 }
@@ -46,6 +47,7 @@ export interface TrackedEntityRow {
   display_name: string;
   aliases_json: string;
   affiliation: string;
+  topics_json: string;
   boost: number;
   status: "active" | "disabled";
   source: "preset" | "manual";
@@ -59,6 +61,7 @@ export interface TrackedEntityDTO {
   display_name: string;
   aliases: string[];
   affiliation: string;
+  topics: string[];
   boost: number;
   status: "active" | "disabled";
   source: "preset" | "manual";
@@ -172,6 +175,7 @@ export function serializeTrackedEntity(row: TrackedEntityRow): TrackedEntityDTO 
     display_name: row.display_name || row.name,
     aliases: JSON.parse(row.aliases_json || "[]") as string[],
     affiliation: row.affiliation || "",
+    topics: JSON.parse(row.topics_json || "[]") as string[],
     boost: row.boost,
     status: row.status,
     source: row.source,

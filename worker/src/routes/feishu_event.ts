@@ -185,13 +185,23 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
         if (authors.length) {
           sections.push(
             `🌟 关注学者 (${authors.length} 位)：\n` +
-              authors.map((a) => `• ${a.display_name} (${a.name}) [+${a.boost}]`).join("\n")
+              authors
+                .map((a) => {
+                  const tag = a.topics.length ? ` · 领域: ${a.topics.join("/")}` : "";
+                  return `• ${a.display_name} (${a.name})${tag}`;
+                })
+                .join("\n")
           );
         }
         if (orgs.length) {
           sections.push(
             `🏛️ 关注机构/实验室 (${orgs.length} 家)：\n` +
-              orgs.map((o) => `• ${o.display_name} (${o.name}) [+${o.boost}]`).join("\n")
+              orgs
+                .map((o) => {
+                  const tag = o.topics.length ? ` · 领域: ${o.topics.join("/")}` : "";
+                  return `• ${o.display_name} (${o.name})${tag}`;
+                })
+                .join("\n")
           );
         }
         await feishu.replyMessage(
@@ -212,13 +222,13 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
         if (!name) {
           await feishu.replyMessage(
             messageId,
-            { text: "用法：/author add 英文署名 [| 中文名或机构] [| 别名1,别名2]" },
+            { text: "用法：/author add 英文署名 | 中文名(机构) [| 所属领域1,所属领域2]" },
             "text"
           );
           return;
         }
         const displayName = parts[1] || name;
-        const aliases = parts[2]
+        const topics = parts[2]
           ? parts[2].split(/[,，]/).map((s) => s.trim()).filter(Boolean)
           : [];
         const id = `author-${slugifyInterestId(name)}`;
@@ -226,21 +236,22 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
 
         await c.env.DB.prepare(
           `INSERT INTO tracked_entities (
-             id, kind, name, display_name, aliases_json, affiliation, boost, status, source, updated_at
-           ) VALUES (?, 'author', ?, ?, ?, '', 2.5, 'active', 'manual', ?)
+             id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+           ) VALUES (?, 'author', ?, ?, '[]', '', ?, 2.5, 'active', 'manual', ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              display_name = excluded.display_name,
-             aliases_json = excluded.aliases_json,
+             topics_json = excluded.topics_json,
              status = 'active',
              updated_at = excluded.updated_at`
         )
-          .bind(id, name, displayName, JSON.stringify(aliases), now)
+          .bind(id, name, displayName, JSON.stringify(topics), now)
           .run();
 
+        const topicNote = topics.length ? `，所属领域: ${topics.join("、")}` : "";
         await feishu.replyMessage(
           messageId,
-          { text: `✅ 已加入关注学者：${displayName}（arXiv 署名: ${name}，id: ${id}，加权 +2.5）。` },
+          { text: `✅ 已加入关注学者：${displayName}（arXiv 署名: ${name}${topicNote}，加权 +2.5）。` },
           "text"
         );
         return;
@@ -271,13 +282,13 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
         if (!name) {
           await feishu.replyMessage(
             messageId,
-            { text: "用法：/org add 机构英文名 [| 中文简称] [| 别名1,别名2]" },
+            { text: "用法：/org add 机构英文名 | 中文简称 [| 所属领域1,所属领域2]" },
             "text"
           );
           return;
         }
         const displayName = parts[1] || name;
-        const aliases = parts[2]
+        const topics = parts[2]
           ? parts[2].split(/[,，]/).map((s) => s.trim()).filter(Boolean)
           : [];
         const id = `org-${slugifyInterestId(name)}`;
@@ -285,21 +296,22 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
 
         await c.env.DB.prepare(
           `INSERT INTO tracked_entities (
-             id, kind, name, display_name, aliases_json, affiliation, boost, status, source, updated_at
-           ) VALUES (?, 'affiliation', ?, ?, ?, ?, 1.2, 'active', 'manual', ?)
+             id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+           ) VALUES (?, 'affiliation', ?, ?, '[]', ?, ?, 1.2, 'active', 'manual', ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              display_name = excluded.display_name,
-             aliases_json = excluded.aliases_json,
+             topics_json = excluded.topics_json,
              status = 'active',
              updated_at = excluded.updated_at`
         )
-          .bind(id, name, displayName, JSON.stringify(aliases), displayName, now)
+          .bind(id, name, displayName, displayName, JSON.stringify(topics), now)
           .run();
 
+        const topicNote = topics.length ? `，所属领域: ${topics.join("、")}` : "";
         await feishu.replyMessage(
           messageId,
-          { text: `✅ 已加入关注机构/实验室：${displayName}（匹配词: ${name}，id: ${id}，加权 +1.2）。` },
+          { text: `✅ 已加入关注机构/实验室：${displayName}（匹配词: ${name}${topicNote}，加权 +1.2）。` },
           "text"
         );
         return;

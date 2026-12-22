@@ -23,6 +23,10 @@ const { DatabaseSync } = require("node:sqlite") as {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const INIT_SQL = readFileSync(resolve(__dirname, "../../migrations/0001_init.sql"), "utf8");
 const WATCHLIST_SQL = readFileSync(resolve(__dirname, "../../migrations/0002_watchlist.sql"), "utf8");
+const WATCHLIST_TOPICS_SQL = readFileSync(
+  resolve(__dirname, "../../migrations/0003_watchlist_topics.sql"),
+  "utf8"
+);
 
 type SqlParam = string | number | null | Uint8Array;
 
@@ -101,6 +105,7 @@ export function createTestD1(): D1Database {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(INIT_SQL);
   sqlite.exec(WATCHLIST_SQL);
+  sqlite.exec(WATCHLIST_TOPICS_SQL);
 
   const d1 = {
     prepare(sql: string) {
@@ -140,6 +145,7 @@ export function createTestEnv(db: D1Database, overrides: Partial<Env> = {}): Env
     BITABLE_PAPERS_TABLE_ID: "tbl_papers",
     BITABLE_USERS_TABLE_ID: "tbl_users",
     BITABLE_INTERESTS_TABLE_ID: "tbl_interests",
+    BITABLE_WATCHLIST_TABLE_ID: "tbl_watchlist",
     GITHUB_TOKEN: "ghp_test_token",
     GITHUB_REPO: "owner/ai-papers",
     ...overrides,

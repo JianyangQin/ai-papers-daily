@@ -100,6 +100,7 @@ class TrackedEntity:
     display_name: str = ""
     aliases: list[str] = field(default_factory=list)
     affiliation: str = ""
+    topics: list[str] = field(default_factory=list)
     boost: float = 2.5
     status: str = "active"
     source: str = "preset"
@@ -123,6 +124,7 @@ class TrackedEntity:
             display_name=str(data.get("display_name") or data["name"]),
             aliases=[str(a) for a in data.get("aliases", []) if str(a).strip()],
             affiliation=str(data.get("affiliation") or ""),
+            topics=[str(t) for t in data.get("topics", []) if str(t).strip()],
             boost=float(data.get("boost", default_boost)),
             status=str(data.get("status", "active")),
             source=str(data.get("source", "preset")),

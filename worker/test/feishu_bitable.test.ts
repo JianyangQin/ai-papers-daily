@@ -298,6 +298,23 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
     const remoteTables: Record<string, Array<{ record_id: string; fields: Record<string, unknown> }>> = {
       tbl_papers: [],
       tbl_users: [],
+      tbl_watchlist: [
+        // Brand-new scholar added directly in Feishu Bitable without id -> should pull into D1 & link to Agent topic
+        {
+          record_id: "rec_watch_new",
+          fields: {
+            展示名称: "杨耀东 (北大)",
+            类型: "author",
+            英文匹配名: "Yaodong Yang",
+            所属领域: "Agent 与工具调用",
+            所属单位: "Peking University",
+            加权分: 2.5,
+            状态: "active",
+            来源: "manual",
+            更新时间: "2026-12-20T12:10:00.000Z",
+          },
+        },
+      ],
       tbl_interests: [
         // Remote row with newer timestamp than D1 ('2026-12-20T08:00:00.000Z') -> should update D1
         {
@@ -427,6 +444,20 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
     expect(remoteTables.tbl_interests.find((r) => r.record_id === "rec_int_new")?.fields.id).toBe(
       "ai-for-science"
     );
+
+    // Check new Bitable watchlist scholar pulled into D1 & linked onto 《关注方向配置》
+    const pulledAuthor = await db
+      .prepare("SELECT id, name, display_name, topics_json FROM tracked_entities WHERE id = 'author-yaodong-yang'")
+      .first<{ id: string; name: string; display_name: string; topics_json: string }>();
+    expect(pulledAuthor).toEqual({
+      id: "author-yaodong-yang",
+      name: "Yaodong Yang",
+      display_name: "杨耀东 (北大)",
+      topics_json: '["Agent 与工具调用"]',
+    });
+    expect(
+      remoteTables.tbl_interests.find((r) => r.record_id === "rec_int_existing")?.fields["关注专家与机构"]
+    ).toBe("杨耀东 (北大)");
 
     // Second sync -> updates existing paper record, zero duplicate creates
     const sync2 = await app.request(

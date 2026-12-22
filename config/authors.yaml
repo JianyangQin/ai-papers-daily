@@ -1,5 +1,5 @@
-# Tracked AI/Agent Safety researchers & labs (arXiv author backfill + ranking boost + card highlight)
-# Managed via Git (preset), Worker REST API (/api/watchlist), or Feishu commands (/authors, /author add, /org add).
+# Tracked AI/Agent Safety researchers & labs (synced bidirectionally with Feishu Bitable 《关注学者与机构》)
+# Each entry can bind to one or more research topics from config/interests.yaml.
 
 authors:
   # === 清华大学 (Tsinghua) ===
@@ -7,6 +7,10 @@ authors:
     name: Jun Zhu
     display_name: 朱军 (清华)
     affiliation: Tsinghua University
+    topics:
+      - AI 安全与对齐
+      - 红队与安全评测
+      - 世界模型与可控仿真环境
     aliases: []
     boost: 2.5
     status: active
@@ -16,6 +20,10 @@ authors:
     name: Yinpeng Dong
     display_name: 董胤蓬 (清华)
     affiliation: Tsinghua University
+    topics:
+      - AI 安全与对齐
+      - 红队与安全评测
+      - 智能体攻防
     aliases: []
     boost: 2.5
     status: active
@@ -25,6 +33,9 @@ authors:
     name: Minlie Huang
     display_name: 黄民烈 (清华)
     affiliation: Tsinghua University
+    topics:
+      - AI 安全与对齐
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -34,6 +45,9 @@ authors:
     name: Haixin Duan
     display_name: 段海新 (清华)
     affiliation: Tsinghua University
+    topics:
+      - Agent 安全
+      - 智能体攻防
     aliases: []
     boost: 2.5
     status: active
@@ -43,6 +57,9 @@ authors:
     name: Baojun Liu
     display_name: 刘保君 (清华)
     affiliation: Tsinghua University
+    topics:
+      - Agent 安全
+      - 智能体攻防
     aliases: []
     boost: 2.5
     status: active
@@ -52,6 +69,9 @@ authors:
     name: Chao Zhang
     display_name: 张超 (清华)
     affiliation: Tsinghua University
+    topics:
+      - 智能体攻防
+      - AI 工程实践与系统
     aliases: []
     boost: 2.5
     status: active
@@ -61,6 +81,10 @@ authors:
     name: Peng Cui
     display_name: 崔鹏 (清华)
     affiliation: Tsinghua University
+    topics:
+      - AI 安全与对齐
+      - 图学习
+      - 机理可解释性与激活干预
     aliases: []
     boost: 2.5
     status: active
@@ -71,6 +95,10 @@ authors:
     name: Yaodong Yang
     display_name: 杨耀东 (北大)
     affiliation: Peking University
+    topics:
+      - Agent 安全
+      - AI 安全与对齐
+      - 多智能体博弈与治理
     aliases: []
     boost: 2.5
     status: active
@@ -80,6 +108,10 @@ authors:
     name: Yi Zeng
     display_name: 曾毅 (中科院/前瞻院)
     affiliation: Beijing Institute of AI Safety and Governance
+    topics:
+      - AI 安全与对齐
+      - 红队与安全评测
+      - 多智能体博弈与治理
     aliases: []
     boost: 2.5
     status: active
@@ -90,6 +122,10 @@ authors:
     name: Kui Ren
     display_name: 任奎 (浙大)
     affiliation: Zhejiang University
+    topics:
+      - AI 安全与对齐
+      - 智能体攻防
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -99,6 +135,10 @@ authors:
     name: Shouling Ji
     display_name: 纪守领 (浙大)
     affiliation: Zhejiang University
+    topics:
+      - 智能体攻防
+      - Agent 安全
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -108,6 +148,9 @@ authors:
     name: Zhan Qin
     display_name: 秦湛 (浙大)
     affiliation: Zhejiang University
+    topics:
+      - 智能体攻防
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -117,6 +160,10 @@ authors:
     name: Yajin Zhou
     display_name: 周亚金 (浙大)
     affiliation: Zhejiang University
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - AI 工程实践与系统
     aliases: []
     boost: 2.5
     status: active
@@ -127,6 +174,9 @@ authors:
     name: Dawu Gu
     display_name: 谷大武 (上交)
     affiliation: Shanghai Jiao Tong University
+    topics:
+      - Agent 安全
+      - 形式化验证与可证明安全
     aliases: []
     boost: 2.5
     status: active
@@ -136,6 +186,9 @@ authors:
     name: Haojin Zhu
     display_name: 朱浩瑾 (上交)
     affiliation: Shanghai Jiao Tong University
+    topics:
+      - 智能体攻防
+      - AI 安全与对齐
     aliases: []
     boost: 2.5
     status: active
@@ -145,6 +198,10 @@ authors:
     name: Junchi Yan
     display_name: 严骏驰 (上交)
     affiliation: Shanghai Jiao Tong University
+    topics:
+      - 图学习
+      - AI 安全与对齐
+      - 时序与时空预测
     aliases: []
     boost: 2.5
     status: active
@@ -154,6 +211,10 @@ authors:
     name: Weinan Zhang
     display_name: 张伟楠 (上交)
     affiliation: Shanghai Jiao Tong University
+    topics:
+      - Agent 智能体
+      - Agent 安全
+      - 强化学习与推理
     aliases: []
     boost: 2.5
     status: active
@@ -164,6 +225,10 @@ authors:
     name: Jing Shao
     display_name: 邵婧 (上海 AI Lab)
     affiliation: Shanghai AI Laboratory
+    topics:
+      - Agent 安全
+      - AI 安全与对齐
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -173,6 +238,10 @@ authors:
     name: Yu Qiao
     display_name: 乔宇 (上海 AI Lab)
     affiliation: Shanghai AI Laboratory
+    topics:
+      - 多模态与 VLM
+      - 世界模型与可控仿真环境
+      - AI 安全与对齐
     aliases: []
     boost: 2.5
     status: active
@@ -182,6 +251,10 @@ authors:
     name: Kai Chen
     display_name: 陈恺 (中科院信工所/上海 AI Lab)
     affiliation: CAS IIE / Shanghai AI Laboratory
+    topics:
+      - 智能体攻防
+      - 红队与安全评测
+      - 机理可解释性与激活干预
     aliases: []
     boost: 2.5
     status: active
@@ -191,6 +264,9 @@ authors:
     name: Guozhu Meng
     display_name: 孟国柱 (中科院信工所)
     affiliation: Institute of Information Engineering, CAS
+    topics:
+      - 智能体攻防
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -201,6 +277,9 @@ authors:
     name: Yu-Gang Jiang
     display_name: 姜育刚 (复旦)
     affiliation: Fudan University
+    topics:
+      - AI 安全与对齐
+      - 多模态与 VLM
     aliases:
       - Yugang Jiang
     boost: 2.5
@@ -211,6 +290,10 @@ authors:
     name: Xingjun Ma
     display_name: 马兴军 (复旦)
     affiliation: Fudan University
+    topics:
+      - AI 安全与对齐
+      - 红队与安全评测
+      - 智能体攻防
     aliases: []
     boost: 2.5
     status: active
@@ -220,6 +303,9 @@ authors:
     name: Min Yang
     display_name: 杨珉 (复旦)
     affiliation: Fudan University
+    topics:
+      - Agent 安全
+      - 智能体攻防
     aliases: []
     boost: 2.5
     status: active
@@ -229,6 +315,9 @@ authors:
     name: Xianglong Liu
     display_name: 刘祥龙 (北航)
     affiliation: Beihang University
+    topics:
+      - AI 安全与对齐
+      - 模型蒸馏与知识迁移
     aliases: []
     boost: 2.5
     status: active
@@ -238,6 +327,9 @@ authors:
     name: Qian Wang
     display_name: 王骞 (武大)
     affiliation: Wuhan University
+    topics:
+      - 智能体攻防
+      - AI 安全与对齐
     aliases: []
     boost: 2.5
     status: active
@@ -247,6 +339,9 @@ authors:
     name: Chao Shen
     display_name: 沈超 (西交)
     affiliation: Xi'an Jiaotong University
+    topics:
+      - AI 安全与对齐
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -256,6 +351,9 @@ authors:
     name: Weiming Zhang
     display_name: 张卫明 (中科大)
     affiliation: USTC
+    topics:
+      - AI 安全与对齐
+      - 合成数据与数据工程
     aliases: []
     boost: 2.5
     status: active
@@ -265,6 +363,10 @@ authors:
     name: Xiaochun Cao
     display_name: 操晓春 (中山大学)
     affiliation: Sun Yat-sen University
+    topics:
+      - Agent 安全
+      - AI 安全与对齐
+      - 多模态与 VLM
     aliases: []
     boost: 2.5
     status: active
@@ -275,6 +377,10 @@ authors:
     name: Dawn Song
     display_name: Dawn Song (UC Berkeley)
     affiliation: UC Berkeley
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - 形式化验证与可证明安全
     aliases: []
     boost: 2.5
     status: active
@@ -284,6 +390,10 @@ authors:
     name: Bo Li
     display_name: Bo Li (UChicago)
     affiliation: University of Chicago
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - AI 安全与对齐
     aliases: []
     boost: 2.5
     status: active
@@ -293,6 +403,10 @@ authors:
     name: Nicholas Carlini
     display_name: Nicholas Carlini (DeepMind)
     affiliation: Google DeepMind
+    topics:
+      - 红队与安全评测
+      - 智能体攻防
+      - 机理可解释性与激活干预
     aliases: []
     boost: 2.5
     status: active
@@ -302,6 +416,10 @@ authors:
     name: Florian Tramèr
     display_name: Florian Tramèr (ETH Zurich)
     affiliation: ETH Zurich
+    topics:
+      - 智能体攻防
+      - Agent 安全
+      - 红队与安全评测
     aliases:
       - Florian Tramer
     boost: 2.5
@@ -312,6 +430,10 @@ authors:
     name: J. Zico Kolter
     display_name: Zico Kolter (CMU)
     affiliation: Carnegie Mellon University
+    topics:
+      - AI 安全与对齐
+      - 红队与安全评测
+      - 形式化验证与可证明安全
     aliases:
       - Zico Kolter
     boost: 2.5
@@ -322,6 +444,10 @@ authors:
     name: Chaowei Xiao
     display_name: Chaowei Xiao (UW-Madison/NVIDIA)
     affiliation: UW-Madison
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - 红队与安全评测
     aliases: []
     boost: 2.5
     status: active
@@ -331,6 +457,10 @@ authors:
     name: Yang Zhang
     display_name: Yang Zhang (CISPA)
     affiliation: CISPA
+    topics:
+      - 红队与安全评测
+      - 智能体攻防
+      - AI 安全与对齐
     aliases: []
     boost: 2.5
     status: active
@@ -340,6 +470,10 @@ authors:
     name: Neil Zhenqiang Gong
     display_name: Neil Gong (Duke)
     affiliation: Duke University
+    topics:
+      - 智能体攻防
+      - 图学习
+      - 形式化验证与可证明安全
     aliases:
       - Neil Gong
     boost: 2.5
@@ -350,6 +484,10 @@ affiliations:
   - id: org-tsinghua
     name: Tsinghua University
     display_name: 清华大学
+    topics:
+      - Agent 安全
+      - AI 安全与对齐
+      - 红队与安全评测
     aliases:
       - Tsinghua
     boost: 1.2
@@ -359,6 +497,10 @@ affiliations:
   - id: org-pku
     name: Peking University
     display_name: 北京大学
+    topics:
+      - Agent 安全
+      - AI 安全与对齐
+      - 多智能体博弈与治理
     aliases: []
     boost: 1.2
     status: active
@@ -367,6 +509,10 @@ affiliations:
   - id: org-zju
     name: Zhejiang University
     display_name: 浙江大学
+    topics:
+      - 智能体攻防
+      - AI 安全与对齐
+      - 红队与安全评测
     aliases: []
     boost: 1.2
     status: active
@@ -375,6 +521,10 @@ affiliations:
   - id: org-sjtu
     name: Shanghai Jiao Tong University
     display_name: 上海交通大学
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - 图学习
     aliases: []
     boost: 1.2
     status: active
@@ -383,6 +533,11 @@ affiliations:
   - id: org-shanghai-ai-lab
     name: Shanghai AI Laboratory
     display_name: 上海 AI Lab
+    topics:
+      - Agent 安全
+      - AI 安全与对齐
+      - 红队与安全评测
+      - 世界模型与可控仿真环境
     aliases:
       - Shanghai Artificial Intelligence Laboratory
     boost: 1.2
@@ -392,6 +547,10 @@ affiliations:
   - id: org-zhongguancun-lab
     name: Zhongguancun Laboratory
     display_name: 中关村实验室
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - 红队与安全评测
     aliases:
       - Zhongguancun Lab
     boost: 1.2
@@ -401,6 +560,10 @@ affiliations:
   - id: org-cas-iie
     name: Chinese Academy of Sciences
     display_name: 中科院
+    topics:
+      - 智能体攻防
+      - 红队与安全评测
+      - AI 安全与对齐
     aliases:
       - Institute of Information Engineering
       - Institute of Automation, Chinese Academy of Sciences
@@ -411,6 +574,10 @@ affiliations:
   - id: org-fudan
     name: Fudan University
     display_name: 复旦大学
+    topics:
+      - Agent 安全
+      - AI 安全与对齐
+      - 智能体攻防
     aliases: []
     boost: 1.1
     status: active
@@ -418,7 +585,11 @@ affiliations:
 
   - id: org-tencent
     name: Tencent
-    display_name: 腾讯安全/AI
+    display_name: 腾讯安全/AI (朱雀/玄武)
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - 红队与安全评测
     aliases:
       - Zhuque Lab
       - Xuanwu Lab
@@ -431,6 +602,11 @@ affiliations:
   - id: org-alibaba
     name: Alibaba
     display_name: 阿里/通义
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - AI 工程实践与系统
+      - 模型蒸馏与知识迁移
     aliases:
       - Alibaba Cloud
       - Qwen Team
@@ -443,6 +619,10 @@ affiliations:
   - id: org-ant-group
     name: Ant Group
     display_name: 蚂蚁集团 (蚁天鉴)
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - 红队与安全评测
     aliases:
       - Ant Research
       - AntX-Shield
@@ -452,7 +632,11 @@ affiliations:
 
   - id: org-sangfor
     name: Sangfor
-    display_name: 深信服
+    display_name: 深信服 (千里目/安全GPT)
+    topics:
+      - Agent 安全
+      - 智能体攻防
+      - 红队与安全评测
     aliases:
       - Sangfor Technologies
       - Qianlima Lab
@@ -463,6 +647,10 @@ affiliations:
   - id: org-bytedance
     name: ByteDance
     display_name: 字节跳动
+    topics:
+      - AI 安全与对齐
+      - 强化学习与推理
+      - AI 工程实践与系统
     aliases:
       - ByteDance Seed
     boost: 1.1

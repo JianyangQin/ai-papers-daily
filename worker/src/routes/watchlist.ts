@@ -16,6 +16,7 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
   router.get("/", async (c) => {
     const kind = c.req.query("kind");
     const status = c.req.query("status");
+    const topic = c.req.query("topic")?.trim();
     const clauses: string[] = [];
     const params: string[] = [];
 
@@ -33,7 +34,14 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
       `SELECT * FROM tracked_entities ${where} ORDER BY kind ASC, boost DESC, name ASC`
     );
     const { results } = await (params.length ? stmt.bind(...params) : stmt).all<TrackedEntityRow>();
-    return c.json({ items: results.map(serializeTrackedEntity) });
+    let items = results.map(serializeTrackedEntity);
+    if (topic) {
+      const needle = topic.toLowerCase();
+      items = items.filter((item) =>
+        item.topics.some((t) => t.toLowerCase() === needle)
+      );
+    }
+    return c.json({ items });
   });
 
   router.post("/", async (c) => {
@@ -44,6 +52,7 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
       display_name?: string;
       aliases?: string[];
       affiliation?: string;
+      topics?: string[];
       boost?: number;
       status?: string;
       source?: string;
@@ -62,6 +71,9 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
       ? body.aliases.map((a) => String(a).trim()).filter(Boolean)
       : [];
     const affiliation = body.affiliation?.trim() || "";
+    const topics = Array.isArray(body.topics)
+      ? body.topics.map((t) => String(t).trim()).filter(Boolean)
+      : [];
     const defaultBoost = kind === "affiliation" ? 1.2 : 2.5;
     const boost = typeof body.boost === "number" ? body.boost : defaultBoost;
     const status = body.status && VALID_STATUSES.has(body.status) ? body.status : "active";
@@ -70,14 +82,15 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
 
     await c.env.DB.prepare(
       `INSERT INTO tracked_entities (
-         id, kind, name, display_name, aliases_json, affiliation, boost, status, source, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          kind = excluded.kind,
          name = excluded.name,
          display_name = excluded.display_name,
          aliases_json = excluded.aliases_json,
          affiliation = excluded.affiliation,
+         topics_json = excluded.topics_json,
          boost = excluded.boost,
          status = excluded.status,
          source = excluded.source,
@@ -90,6 +103,7 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
         displayName,
         JSON.stringify(aliases),
         affiliation,
+        JSON.stringify(topics),
         boost,
         status,
         source,
@@ -117,6 +131,7 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
       display_name?: string;
       aliases?: string[];
       affiliation?: string;
+      topics?: string[];
       boost?: number;
       status?: string;
     };
@@ -129,6 +144,9 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
       : existing.aliases_json;
     const affiliation =
       body.affiliation !== undefined ? body.affiliation.trim() : existing.affiliation;
+    const topicsJson = Array.isArray(body.topics)
+      ? JSON.stringify(body.topics.map((t) => String(t).trim()).filter(Boolean))
+      : existing.topics_json;
     const boost = typeof body.boost === "number" ? body.boost : existing.boost;
     const status =
       body.status && VALID_STATUSES.has(body.status) ? body.status : existing.status;
@@ -136,10 +154,10 @@ export function createWatchlistRouter(): Hono<{ Bindings: Env }> {
 
     await c.env.DB.prepare(
       `UPDATE tracked_entities
-       SET name = ?, display_name = ?, aliases_json = ?, affiliation = ?, boost = ?, status = ?, updated_at = ?
+       SET name = ?, display_name = ?, aliases_json = ?, affiliation = ?, topics_json = ?, boost = ?, status = ?, updated_at = ?
        WHERE id = ?`
     )
-      .bind(name, displayName, aliasesJson, affiliation, boost, status, updatedAt, id)
+      .bind(name, displayName, aliasesJson, affiliation, topicsJson, boost, status, updatedAt, id)
       .run();
 
     const updated = await c.env.DB.prepare("SELECT * FROM tracked_entities WHERE id = ?")

@@ -108,13 +108,36 @@ def _heuristic_score(
     watchlist: list[TrackedEntity] | None = None,
 ) -> tuple[float, str, float]:
     haystack = f"{paper.title} {paper.abstract}".lower()
+    m_authors, m_orgs, watch_bonus = match_watchlist(paper, watchlist)
+    if m_authors:
+        paper.matched_authors = m_authors
+    if m_orgs:
+        paper.matched_affiliations = m_orgs
+
+    # Collect preferred topics from matched tracked scholars/orgs to sharpen domain attribution
+    preferred_topics: set[str] = set()
+    if watchlist and (m_authors or m_orgs):
+        matched_labels = set(m_authors) | set(m_orgs)
+        for entity in watchlist:
+            if entity.status == "active" and (entity.display_name or entity.name) in matched_labels:
+                for t in entity.topics:
+                    preferred_topics.add(t.strip().lower())
+
     best_score = 0.0
     best_topic = interests[0].name if interests else "其他"
 
     for interest in interests:
         kw_hits = sum(1 for kw in interest.keywords if kw.lower() in haystack)
         cat_hits = sum(1 for c in interest.categories if c in paper.categories)
-        raw_match = min(kw_hits * 1.2 + cat_hits * 0.6, 5.0)
+        topic_hint = (
+            0.8
+            if (
+                interest.name.strip().lower() in preferred_topics
+                or interest.id.strip().lower() in preferred_topics
+            )
+            else 0.0
+        )
+        raw_match = min(kw_hits * 1.2 + cat_hits * 0.6 + topic_hint, 5.0)
         weighted = raw_match * interest.weight
         if weighted > best_score:
             best_score = weighted
@@ -122,11 +145,6 @@ def _heuristic_score(
 
     hf_bonus = min(paper.hf_upvotes / 20.0, 2.0)
     code_bonus = 0.5 if paper.github_url else 0.0
-    m_authors, m_orgs, watch_bonus = match_watchlist(paper, watchlist)
-    if m_authors:
-        paper.matched_authors = m_authors
-    if m_orgs:
-        paper.matched_affiliations = m_orgs
     total = round(best_score + hf_bonus + code_bonus + watch_bonus, 3)
     return total, best_topic, watch_bonus
 
