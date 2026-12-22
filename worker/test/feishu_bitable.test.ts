@@ -445,7 +445,7 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       "ai-for-science"
     );
 
-    // Check new Bitable watchlist scholar pulled into D1 & linked onto 《关注方向配置》
+    // Check new Bitable watchlist scholar pulled into D1 & DuplexLinked onto 《关注方向配置》
     const pulledAuthor = await db
       .prepare("SELECT id, name, display_name, topics_json FROM tracked_entities WHERE id = 'author-yaodong-yang'")
       .first<{ id: string; name: string; display_name: string; topics_json: string }>();
@@ -457,7 +457,7 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
     });
     expect(
       remoteTables.tbl_interests.find((r) => r.record_id === "rec_int_existing")?.fields["关注专家与机构"]
-    ).toBe("杨耀东 (北大)");
+    ).toEqual(["rec_watch_new"]);
 
     // Second sync -> updates existing paper record, zero duplicate creates
     const sync2 = await app.request(

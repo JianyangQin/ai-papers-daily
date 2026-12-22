@@ -161,12 +161,54 @@ async function batchUpsertRecords(
 }
 
 function splitCsvField(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
+  if (Array.isArray(value)) {
+    return value
+      .flatMap((v) => {
+        if (typeof v === "string") return [v.trim()];
+        if (v && typeof v === "object" && "text" in v) {
+          return String((v as { text?: unknown }).text ?? "")
+            .split(/[,，\n]/)
+            .map((s) => s.trim());
+        }
+        return [String(v).trim()];
+      })
+      .filter(Boolean);
+  }
   if (typeof value !== "string") return [];
   return value
     .split(/[,，\n]/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function extractLinkRecordIds(value: unknown): string[] {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    const ids: string[] = [];
+    for (const item of value) {
+      if (typeof item === "string" && item.trim()) {
+        ids.push(item.trim());
+      } else if (item && typeof item === "object") {
+        const recIds = (item as { record_ids?: unknown; link_record_ids?: unknown }).record_ids ??
+          (item as { link_record_ids?: unknown }).link_record_ids;
+        if (Array.isArray(recIds)) {
+          for (const rid of recIds) {
+            if (typeof rid === "string" && rid.trim()) ids.push(rid.trim());
+          }
+        }
+      }
+    }
+    return ids;
+  }
+  if (typeof value === "object") {
+    const recIds =
+      (value as { link_record_ids?: unknown; record_ids?: unknown }).link_record_ids ??
+      (value as { record_ids?: unknown }).record_ids;
+    if (Array.isArray(recIds)) {
+      return recIds.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+    }
+  }
+  return [];
 }
 
 function normalizeRemoteTimestamp(value: unknown): string {
@@ -306,6 +348,16 @@ export async function syncBitableAll(
   }
 
   // 3. Bidirectional sync 《关注学者与机构》 (D1 <-> Bitable by updated_at)
+  // Pre-fetch 《关注方向配置》 records so we can resolve DuplexLink record_ids <-> topic names
+  const interestRecords = env.BITABLE_INTERESTS_TABLE_ID
+    ? await listAllRecords(feishu, appToken, env.BITABLE_INTERESTS_TABLE_ID)
+    : [];
+  const interestNameByRecId = new Map<string, string>();
+  for (const ir of interestRecords) {
+    const nm = String(ir.fields["名称"] ?? "").trim();
+    if (nm) interestNameByRecId.set(ir.record_id, nm);
+  }
+
   if (env.BITABLE_WATCHLIST_TABLE_ID) {
     const remoteRecords = await listAllRecords(feishu, appToken, env.BITABLE_WATCHLIST_TABLE_ID);
     const { results: localRows } = await db
@@ -339,7 +391,11 @@ export async function syncBitableAll(
       const remoteStatus: "active" | "disabled" = statusRaw === "disabled" ? "disabled" : "active";
       const sourceRaw = String(rec.fields["来源"] ?? "manual").trim().toLowerCase();
       const remoteSource: "preset" | "manual" = sourceRaw === "preset" ? "preset" : "manual";
-      const topics = splitCsvField(rec.fields["所属领域"]);
+      const selectTopics = splitCsvField(rec.fields["所属领域"]);
+      const linkedTopics = extractLinkRecordIds(rec.fields["关联领域方向"])
+        .map((rid) => interestNameByRecId.get(rid) ?? "")
+        .filter(Boolean);
+      const topics = Array.from(new Set([...selectTopics, ...linkedTopics]));
       const aliases = splitCsvField(rec.fields["别名"]);
       const affiliation = String(rec.fields["所属单位"] ?? "").trim();
       const defaultBoost = kind === "affiliation" ? 1.2 : 2.5;
@@ -408,7 +464,11 @@ export async function syncBitableAll(
       const dto = serializeTrackedEntity(row);
       const remote = remoteById.get(dto.id);
       const remoteUpdated = remote ? normalizeRemoteTimestamp(remote.fields["更新时间"]) : "";
-      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated)) {
+      const remoteSelectTopics = remote ? splitCsvField(remote.fields["所属领域"]) : [];
+      const topicsMissingOnRemote =
+        dto.topics.length > 0 &&
+        JSON.stringify([...dto.topics].sort()) !== JSON.stringify([...remoteSelectTopics].sort());
+      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated) || topicsMissingOnRemote) {
         watchlistWrites.push({
           entityId: dto.id,
           recordId: remote?.record_id,
@@ -417,7 +477,7 @@ export async function syncBitableAll(
             类型: dto.kind,
             英文匹配名: dto.name,
             展示名称: dto.display_name,
-            所属领域: dto.topics.join(","),
+            所属领域: dto.topics,
             所属单位: dto.affiliation,
             别名: dto.aliases.join(","),
             加权分: dto.boost,
@@ -440,27 +500,34 @@ export async function syncBitableAll(
     );
   }
 
-  // Build active experts-by-topic map so 《关注方向配置》 also displays each domain's linked scholars/labs
+  // Build active watchlist record_id map per topic so 《关注方向配置》 populates DuplexLink 《关注专家与机构》
+  const { results: watchStateRows } = await db
+    .prepare("SELECT entity_id, bitable_record_id FROM sync_state WHERE entity_type = 'watchlist'")
+    .all<{ entity_id: string; bitable_record_id: string }>();
+  const watchRecIdByEntityId = new Map(watchStateRows.map((s) => [s.entity_id, s.bitable_record_id]));
+
   const { results: activeWatchRows } = await db
     .prepare("SELECT * FROM tracked_entities WHERE status = 'active' ORDER BY kind ASC, boost DESC, name ASC")
     .all<TrackedEntityRow>();
-  const expertsByTopic = new Map<string, string[]>();
+  const expertRecIdsByTopic = new Map<string, string[]>();
   for (const row of activeWatchRows) {
     const dto = serializeTrackedEntity(row);
+    const recId = watchRecIdByEntityId.get(dto.id);
+    if (!recId) continue;
     for (const topic of dto.topics) {
       const key = topic.trim().toLowerCase();
       if (!key) continue;
-      const list = expertsByTopic.get(key) ?? [];
-      if (!list.includes(dto.display_name)) {
-        list.push(dto.display_name);
+      const list = expertRecIdsByTopic.get(key) ?? [];
+      if (!list.includes(recId)) {
+        list.push(recId);
       }
-      expertsByTopic.set(key, list);
+      expertRecIdsByTopic.set(key, list);
     }
   }
 
   // 4. Bidirectional sync 《关注方向配置》 (D1 <-> Bitable by updated_at)
   if (env.BITABLE_INTERESTS_TABLE_ID) {
-    const remoteRecords = await listAllRecords(feishu, appToken, env.BITABLE_INTERESTS_TABLE_ID);
+    const remoteRecords = interestRecords;
     const { results: localRows } = await db
       .prepare("SELECT * FROM interests")
       .all<InterestRow>();
@@ -551,15 +618,18 @@ export async function syncBitableAll(
       const dto = serializeInterest(row);
       const remote = remoteById.get(dto.id);
       const remoteUpdated = remote ? normalizeRemoteTimestamp(remote.fields["更新时间"]) : "";
-      const linkedExperts = Array.from(
+      const linkedRecIds = Array.from(
         new Set([
-          ...(expertsByTopic.get(dto.name.trim().toLowerCase()) ?? []),
-          ...(expertsByTopic.get(dto.id.trim().toLowerCase()) ?? []),
+          ...(expertRecIdsByTopic.get(dto.name.trim().toLowerCase()) ?? []),
+          ...(expertRecIdsByTopic.get(dto.id.trim().toLowerCase()) ?? []),
         ])
-      ).join("、");
-      const remoteExperts = String(remote?.fields["关注专家与机构"] ?? "").trim();
-      const expertsChanged = linkedExperts !== remoteExperts;
-      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated) || expertsChanged) {
+      );
+      const remoteLinkedRecIds = remote
+        ? extractLinkRecordIds(remote.fields["关注专家与机构"])
+        : [];
+      const linksChanged =
+        JSON.stringify([...linkedRecIds].sort()) !== JSON.stringify([...remoteLinkedRecIds].sort());
+      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated) || linksChanged) {
         const fields: Record<string, unknown> = {
           id: dto.id,
           名称: dto.name,
@@ -570,8 +640,8 @@ export async function syncBitableAll(
           来源: dto.source,
           更新时间: dto.updated_at,
         };
-        if (linkedExperts || remote?.fields["关注专家与机构"] !== undefined) {
-          fields["关注专家与机构"] = linkedExperts;
+        if (linkedRecIds.length > 0 || remoteLinkedRecIds.length > 0) {
+          fields["关注专家与机构"] = linkedRecIds;
         }
         interestWrites.push({
           entityId: dto.id,
