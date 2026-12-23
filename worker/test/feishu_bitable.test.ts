@@ -407,6 +407,9 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       if (url.includes("/im/v1/messages")) {
         return new Response(JSON.stringify({ code: 0, data: { message_id: "om_lb" } }));
       }
+      if (url.includes("/actions/workflows/daily-papers.yml/dispatches")) {
+        return new Response(null, { status: 204 });
+      }
       const batchCreateMatch = url.match(/\/tables\/([^/]+)\/records\/batch_create/);
       if (batchCreateMatch && (init?.method || "GET") === "POST") {
         const tableId = batchCreateMatch[1];
@@ -523,6 +526,13 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
     expect(mockFetch).toHaveBeenCalledWith(
       expect.stringContaining("/im/v1/messages?receive_id_type=chat_id"),
       expect.anything()
+    );
+
+    // Verify daily 00:00 UTC (08:00 CST) cron dispatches daily-papers.yml on GitHub Actions
+    await handleScheduled("0 0 * * *", env, mockFetch as unknown as typeof fetch);
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining("/actions/workflows/daily-papers.yml/dispatches"),
+      expect.objectContaining({ method: "POST" })
     );
   });
 });

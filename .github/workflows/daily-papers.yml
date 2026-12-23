@@ -1,9 +1,8 @@
 name: Daily AI Papers Pipeline
 
 on:
-  schedule:
-    # 00:00 UTC = 08:00 CST (Asia/Shanghai)
-    - cron: "0 0 * * *"
+  # Triggered daily at 00:00 UTC (08:00 CST) by Cloudflare Worker Cron (worker/wrangler.toml)
+  # via workflow_dispatch to avoid GitHub Actions midnight UTC queue delays.
   workflow_dispatch:
     inputs:
       date:

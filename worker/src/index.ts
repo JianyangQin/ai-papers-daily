@@ -10,6 +10,7 @@ import { createStatsRouter } from "./routes/stats.js";
 import { createWatchlistRouter } from "./routes/watchlist.js";
 import { syncBitableAll } from "./services/bitable_sync.js";
 import { FeishuClient } from "./services/feishu_api.js";
+import { triggerGithubWorkflow } from "./services/github_dispatch.js";
 import { buildWeeklyLeaderboardCard, getLeaderboard } from "./services/leaderboard.js";
 import { type AppOptions, type Env, type InterestRow, serializeInterest } from "./types.js";
 
@@ -55,6 +56,12 @@ export async function handleScheduled(
   env: Env,
   fetchImpl?: typeof fetch
 ): Promise<void> {
+  if (cron === "0 0 * * *") {
+    // 00:00 UTC = 08:00 CST: reliably dispatch daily-papers.yml via Cloudflare Cron (zero GH cron jitter)
+    await triggerGithubWorkflow(env, "daily-papers.yml", {}, fetchImpl);
+    return;
+  }
+
   const feishu = new FeishuClient(env, fetchImpl);
 
   if (cron === "0 10 * * 5") {
@@ -73,7 +80,7 @@ export async function handleScheduled(
     return;
   }
 
-  // Default daily cron ("0 14 * * *"): sync 3 Feishu Bitable tables
+  // Default daily cron ("0 14 * * *"): sync Feishu Bitable tables
   await syncBitableAll(env.DB, env, feishu);
 }
 

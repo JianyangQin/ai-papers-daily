@@ -66,6 +66,37 @@ def test_parse_and_fetch_arxiv_papers() -> None:
     assert {p.arxiv_id for p in papers} == {"2612.10001", "2612.10002"}
 
 
+def test_fetch_arxiv_papers_retries_read_timeout_and_skips_failed_batch() -> None:
+    sample_atom = _make_sample_atom()
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        q = request.url.params.get("search_query", "")
+        calls.append(q)
+        # First batch fails all 3 attempts with ReadTimeout -> should be skipped gracefully
+        if "cat:cs.AI" in q:
+            raise httpx.ReadTimeout("simulated timeout")
+        # Second batch fails once then succeeds on retry
+        if calls.count(q) == 1:
+            raise httpx.ReadTimeout("transient timeout")
+        return httpx.Response(200, text=sample_atom)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    interests = [
+        Interest(
+            id="multi-cat",
+            name="Multi Cat",
+            categories=["cs.AI", "cs.CL", "cs.CR", "cs.CV", "cs.LG"],
+            keywords=["agent"],
+            weight=1.0,
+        )
+    ]
+    papers = fetch_arxiv_papers(interests, lookback_hours=72, client=client)
+    assert {p.arxiv_id for p in papers} == {"2612.10001", "2612.10002"}
+    assert sum(1 for q in calls if "cat:cs.AI" in q) == 3
+    assert sum(1 for q in calls if "cat:cs.LG" in q) == 2
+
+
 def test_fetch_hf_daily_and_merge_dedup() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         payload = [

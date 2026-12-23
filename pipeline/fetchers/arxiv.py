@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import re
+import sys
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -72,6 +73,36 @@ def _parse_iso_dt(value: str) -> datetime | None:
         return None
 
 
+_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+def _get_arxiv_with_retry(
+    http: httpx.Client,
+    params: dict[str, object],
+    *,
+    max_attempts: int = 3,
+    sleep_on_retry: bool = True,
+) -> httpx.Response | None:
+    """Call arXiv API with retries on transient HTTP errors and network/read timeouts."""
+    for attempt in range(max_attempts):
+        try:
+            resp = http.get(ARXIV_API_URL, params=params)
+        except (httpx.TimeoutException, httpx.TransportError) as err:
+            print(
+                f"[arxiv] Request error (attempt {attempt + 1}/{max_attempts}): {err}",
+                file=sys.stderr,
+            )
+            if attempt + 1 < max_attempts and sleep_on_retry:
+                time.sleep(min(2.0 * (attempt + 1), 6.0))
+            continue
+
+        if resp.status_code not in _RETRYABLE_STATUS_CODES:
+            return resp
+        if attempt + 1 < max_attempts and sleep_on_retry:
+            time.sleep(min(2.0 * (attempt + 1), 6.0))
+    return None
+
+
 def fetch_arxiv_papers(
     interests: list[Interest],
     lookback_hours: int = 48,
@@ -84,7 +115,10 @@ def fetch_arxiv_papers(
         categories = ["cs.AI", "cs.CL", "cs.LG"]
 
     own_client = client is None
-    http = client or httpx.Client(timeout=30.0, follow_redirects=True)
+    http = client or httpx.Client(
+        timeout=httpx.Timeout(45.0, connect=15.0),
+        follow_redirects=True,
+    )
     ref_now = now or datetime.now(timezone.utc)
     # Widen window slightly on Monday/Sunday because arXiv skips weekend announcements
     effective_hours = max(lookback_hours, 72) if ref_now.weekday() in {0, 6} else lookback_hours
@@ -93,25 +127,28 @@ def fetch_arxiv_papers(
     seen: dict[str, CandidatePaper] = {}
     try:
         # Query in category groups of up to 4 to keep URLs concise
-        for idx in range(0, len(categories), 4):
+        for batch_idx, idx in enumerate(range(0, len(categories), 4)):
+            if own_client and batch_idx > 0:
+                time.sleep(0.5)
             chunk = categories[idx : idx + 4]
             query = " OR ".join(f"cat:{c}" for c in chunk)
-            resp: httpx.Response | None = None
-            for attempt in range(3):
-                resp = http.get(
-                    ARXIV_API_URL,
-                    params={
-                        "search_query": query,
-                        "sortBy": "submittedDate",
-                        "sortOrder": "descending",
-                        "max_results": max_results_per_interest,
-                    },
+            resp = _get_arxiv_with_retry(
+                http,
+                {
+                    "search_query": query,
+                    "sortBy": "submittedDate",
+                    "sortOrder": "descending",
+                    "max_results": max_results_per_interest,
+                },
+                max_attempts=3,
+                sleep_on_retry=own_client,
+            )
+            if resp is None or resp.status_code >= 400:
+                print(
+                    f"[arxiv] Skipping failed category batch {chunk} (status={getattr(resp, 'status_code', 'timeout')})",
+                    file=sys.stderr,
                 )
-                if resp.status_code not in {429, 503}:
-                    break
-                time.sleep(min(1.5 * (attempt + 1), 5.0))
-            assert resp is not None
-            resp.raise_for_status()
+                continue
             for paper in parse_arxiv_atom(resp.text):
                 dt = _parse_iso_dt(paper.published)
                 if dt is not None and dt < cutoff:
@@ -192,7 +229,10 @@ def fetch_arxiv_papers_by_authors(
             query_names.append(cleaned)
 
     own_client = client is None
-    http = client or httpx.Client(timeout=30.0, follow_redirects=True)
+    http = client or httpx.Client(
+        timeout=httpx.Timeout(45.0, connect=15.0),
+        follow_redirects=True,
+    )
     ref_now = now or datetime.now(timezone.utc)
     effective_hours = max(lookback_hours, 72) if ref_now.weekday() in {0, 6} else lookback_hours
     cutoff = ref_now - timedelta(hours=effective_hours)
@@ -201,23 +241,20 @@ def fetch_arxiv_papers_by_authors(
     try:
         for batch_idx, idx in enumerate(range(0, len(query_names), batch_size)):
             if own_client and batch_idx > 0:
-                time.sleep(0.35)
+                time.sleep(0.5)
             chunk = query_names[idx : idx + batch_size]
             query = " OR ".join(f'au:"{name}"' for name in chunk)
-            resp: httpx.Response | None = None
-            for attempt in range(3):
-                resp = http.get(
-                    ARXIV_API_URL,
-                    params={
-                        "search_query": query,
-                        "sortBy": "submittedDate",
-                        "sortOrder": "descending",
-                        "max_results": max_results_per_batch,
-                    },
-                )
-                if resp.status_code not in {429, 503}:
-                    break
-                time.sleep(min(1.5 * (attempt + 1), 5.0))
+            resp = _get_arxiv_with_retry(
+                http,
+                {
+                    "search_query": query,
+                    "sortBy": "submittedDate",
+                    "sortOrder": "descending",
+                    "max_results": max_results_per_batch,
+                },
+                max_attempts=3,
+                sleep_on_retry=own_client,
+            )
             if resp is None or resp.status_code >= 400:
                 continue
             for paper in parse_arxiv_atom(resp.text):
@@ -241,9 +278,19 @@ def fetch_single_arxiv_paper(
 ) -> CandidatePaper:
     canonical = normalize_arxiv_id(arxiv_id)
     own_client = client is None
-    http = client or httpx.Client(timeout=30.0, follow_redirects=True)
+    http = client or httpx.Client(
+        timeout=httpx.Timeout(45.0, connect=15.0),
+        follow_redirects=True,
+    )
     try:
-        resp = http.get(ARXIV_API_URL, params={"id_list": canonical})
+        resp = _get_arxiv_with_retry(
+            http,
+            {"id_list": canonical},
+            max_attempts=3,
+            sleep_on_retry=own_client,
+        )
+        if resp is None:
+            raise httpx.ReadTimeout(f"arXiv API timed out for {canonical}")
         resp.raise_for_status()
         parsed = parse_arxiv_atom(resp.text)
         if not parsed:

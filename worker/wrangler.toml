@@ -9,8 +9,8 @@ database_id = "d0fcc02a-7e92-43c7-8ad5-f4b87b4e06dc"
 migrations_dir = "migrations"
 
 [triggers]
-# 14:00 UTC (22:00 CST) daily Bitable sync; 10:00 UTC Friday (18:00 CST) weekly leaderboard
-crons = ["0 14 * * *", "0 10 * * 5"]
+# 00:00 UTC (08:00 CST) daily papers dispatch; 14:00 UTC (22:00 CST) daily Bitable sync; 10:00 UTC Friday (18:00 CST) weekly leaderboard
+crons = ["0 0 * * *", "0 14 * * *", "0 10 * * 5"]
 
 [vars]
 SITE_BASE_URL = "https://ai-papers-daily.pages.dev"
