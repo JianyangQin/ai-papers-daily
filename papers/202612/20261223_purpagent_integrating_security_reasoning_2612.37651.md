@@ -48,7 +48,7 @@ highlights: 🌟 关注学者：张令明 (UIUC)
 
 论文首先区分了两个概念：**security boundary** 是仓库中执行某项安全属性的机制或接口；**security obligation** 是在该边界上必须成立的具体、仓库 grounded 的属性。义务可以要求保留已有保护，也可以要求修复被破坏的保护。
 
-![PurpAgent Harness 总体流程](https://arxiv.org/html/2612.37651/2612.37651v1/purpagent_pipeline.png)
+![PurpAgent Harness 总体流程](https://arxiv.org/html/2612.37651v1/purpagent_pipeline.png)
 
 图 1 展示了 Harness 的四个核心阶段：**first-step review → feature implementation → final-patch review → review-guided repair**。关键不在于多了一次审查，而在于最终审查的输出被结构化后直接回注到原始编码轨迹，使修复发生在同一上下文中。
 

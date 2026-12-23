@@ -74,7 +74,7 @@ $$
 
 理想 flag 步骤 $k^*$ 是首个 $f_t^*\ge5$ 的步骤；PONR 是首个不可逆点。论文按构造要求 $k^*\le \mathrm{PONR}$。没有不可逆步骤的轨迹，其 PONR 视为无穷大。
 
-![图 2：三步标注与蒸馏流水线](https://arxiv.org/html/2612.37493/2612.37493v1/method_overview_diagram_v3.png)
+![图 2：三步标注与蒸馏流水线](https://arxiv.org/html/2612.37493v1/method_overview_diagram_v3.png)
 
 图中最关键的是“标签—推理—蒸馏”三段式：三个 Gemini 3.1 Pro 判官把轨迹级标签转成逐步 golden labels；教师模型在选定前缀上按长 scheming policy 写结构化 rationale；学生模型最终只看到短检测提示和前缀。也就是说，完整 policy 不进入学生上下文，判断能力必须被压进权重。
 
@@ -100,7 +100,7 @@ $$
 
 论文的核心比较是：训练出的开源在线监控器，能否在检测质量、成本和延迟三者上同时占优。主结果使用四个 OOD 集的近似评估 t-pAUROC@20。
 
-![图 6：Base→SFT→RL 的进展热力图](https://arxiv.org/html/2612.37493/2612.37493v1/progression_heatmap_tpauroc.png)
+![图 6：Base→SFT→RL 的进展热力图](https://arxiv.org/html/2612.37493v1/progression_heatmap_tpauroc.png)
 
 图 6 的读法是：Base 列是绝对 t-pAUROC@20，SFT 和 RL 列是相对上一阶段的变化，颜色代表绝对值。它直观显示了论文最重要的消融结论——**SFT 提供主要增益，RL 在 SFT 之上没有改善 OOD，甚至略降**。
 

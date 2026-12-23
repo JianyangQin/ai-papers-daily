@@ -67,6 +67,41 @@ def test_extract_paper_content_html_primary() -> None:
     assert extracted.figures[1].url == "https://arxiv.org/html/2612.27226/assets/fig2.jpg"
 
 
+def test_extract_paper_content_handles_versioned_img_and_svg_object_urls() -> None:
+    html = """<!doctype html>
+<html>
+<body>
+<article class="ltx_document">
+  <section class="ltx_section">
+    <h2>1. Method</h2>
+    <p>Detailed methodology section with sufficient text for HTML extraction validation.</p>
+    <figure class="ltx_figure">
+      <img src="2612.35479v2/figures/arch.png" />
+      <figcaption>Figure 1: Versioned PNG path.</figcaption>
+    </figure>
+    <figure class="ltx_figure">
+      <object data="2612.35479v2/rthree-framework.svg" type="image/svg+xml"></object>
+      <figcaption>Figure 2: Native SVG object figure.</figcaption>
+    </figure>
+  </section>
+</article>
+</body>
+</html>
+"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == "https://arxiv.org/html/2612.35479":
+            return httpx.Response(200, text=html)
+        return httpx.Response(404)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    extracted = extract_paper_content("2612.35479", client=http)
+    assert [f.url for f in extracted.figures] == [
+        "https://arxiv.org/html/2612.35479v2/figures/arch.png",
+        "https://arxiv.org/html/2612.35479v2/rthree-framework.svg",
+    ]
+
+
 def test_extract_paper_content_pdf_fallback() -> None:
     pdf_bytes = _make_sample_pdf_bytes()
 

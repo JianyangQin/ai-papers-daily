@@ -42,6 +42,9 @@ highlights: 🌟 关注学者：王鑫超 (NUS)
 
 ## 二、核心方法拆解
 
+![Figure 2: AsyncRUA over five illustrative turns. On turn 1, the robot waits for the VLM to generate Y 1 Y_{1} , which en…](https://arxiv.org/html/2612.35234v1/fig2.svg)
+
+
 ### 2.1 问题设定：同步循环中的“已知”和“未知”
 
 第 $t$ 轮观测为 $o_t=(I_t,q_t)$，其中 $I_t$ 是相机视图，$q_t$ 是测得的 EEF 姿态与夹爪状态，$H_t$ 是交互历史。VLM 生成编码 EEF 命令的 token 序列：
@@ -95,6 +98,9 @@ $$
 其中 $R_t$ 是等待预测 token $D_t$ 的时间，$W_t$ 是等待更新 $Y_t$ 的 idle 时间，$\delta$ 是控制周期，$E_t$ 是执行预测命令、刹车和执行更新命令的控制步数。Command Correction 可缩短 $W_t$，并给下一轮预测留出更多时间，从而减少 $R_{t+1}$；Motion Blending 则通过减少不必要的减速再加速来降低 $E_t$。这个拆解很重要：它把“加速”分成“少等”和“少走无效步”两种来源，而不是笼统看端到端时间。
 
 ## 三、关键实验与对比
+
+![Figure 3: Draft reuse in Command Correction. Each letter denotes a token. Starting at the first mismatch (a), the VLM ge…](https://arxiv.org/html/2612.35234v1/fig3.svg)
+
 
 实验使用冻结的 SPAR-9B-RL-LIBERO-Fast（下文简称 SPAR），greedy decoding，vLLM + 单张 NVIDIA H100，MuJoCo/robosuite 仿真，20 Hz 控制器，每 trial 最多 100 轮；同步与异步使用相同任务预算，并排除渲染和通信延迟。核心结果如下。
 

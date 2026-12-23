@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import httpx
@@ -15,9 +16,60 @@ def _clean_text(raw: str) -> str:
     return re.sub(r"[ \t]+", " ", re.sub(r"\n{3,}", "\n\n", raw)).strip()
 
 
-def _parse_arxiv_html(arxiv_id: str, html: str, max_chars: int) -> ExtractedPaper:
+_IMAGE_EXT_RE = re.compile(r"\.(?:png|jpe?g|webp|gif|svg)(?:[?#].*)?$", re.IGNORECASE)
+
+
+def _resolve_arxiv_media_url(
+    arxiv_id: str,
+    raw_src: str,
+    page_url: str,
+    base_href: str = "",
+) -> str:
+    """Resolve an arXiv HTML image/object URL without duplicating the paper ID segment."""
+    src = raw_src.strip()
+    if src.startswith(("http://", "https://", "//", "/")):
+        return urljoin(page_url, src)
+    if base_href:
+        return urljoin(urljoin(page_url, base_href), src)
+
+    # arXiv HTML serves at https://arxiv.org/html/<id> (no trailing slash) and emits
+    # relative paths prefixed with "<id>vN/..." (e.g. "2612.19990v1/figures/fig1.png").
+    clean_page = page_url.rstrip("/")
+    if src.startswith(f"{arxiv_id}/") or re.match(
+        rf"^{re.escape(arxiv_id)}v\d+/", src
+    ):
+        return urljoin(clean_page, src)
+    return urljoin(f"{clean_page}/", src)
+
+
+def _extract_figure_media_src(fig: Any) -> str:
+    """Extract primary image or SVG object URL from a LaTeXML <figure> element."""
+    for node in fig.find_all(["img", "object"]):
+        if node.name == "img":
+            src = str(node.get("src") or "").strip()
+        else:
+            src = str(node.get("data") or "").strip()
+            media_type = str(node.get("type") or "").strip().lower()
+            if media_type and not media_type.startswith("image/"):
+                continue
+            if not media_type and not _IMAGE_EXT_RE.search(src):
+                continue
+        if not src or src.startswith("data:") or "arxiv-logo" in src.lower():
+            continue
+        return src
+    return ""
+
+
+def _parse_arxiv_html(
+    arxiv_id: str,
+    html: str,
+    max_chars: int,
+    page_url: str = "",
+) -> ExtractedPaper:
     soup = BeautifulSoup(html, "html.parser")
-    base_url = f"https://arxiv.org/html/{arxiv_id}/"
+    effective_page_url = page_url.strip() or f"https://arxiv.org/html/{arxiv_id}"
+    base_tag = soup.find("base")
+    base_href = str(base_tag.get("href") or "").strip() if base_tag else ""
 
     # Remove script/style/bibliography bloat
     for tag in soup.select("script, style, nav, .ltx_bibliography"):
@@ -29,16 +81,17 @@ def _parse_arxiv_html(arxiv_id: str, html: str, max_chars: int) -> ExtractedPape
     )
 
     figures: list[FigureItem] = []
+    seen_urls: set[str] = set()
     for fig in soup.select("figure"):
         if len(figures) >= 4:
             break
-        img = fig.find("img")
-        if not img or not img.get("src"):
+        src = _extract_figure_media_src(fig)
+        if not src:
             continue
-        src = str(img["src"]).strip()
-        if src.startswith("data:"):
+        abs_url = _resolve_arxiv_media_url(arxiv_id, src, effective_page_url, base_href)
+        if abs_url in seen_urls:
             continue
-        abs_url = urljoin(base_url, src)
+        seen_urls.add(abs_url)
         cap_node = fig.find("figcaption")
         caption = _clean_text(cap_node.get_text(" ", strip=True)) if cap_node else ""
         figures.append(FigureItem(url=abs_url, caption=caption[:300]))
@@ -108,7 +161,9 @@ def extract_paper_content(
             try:
                 resp = http.get(html_url)
                 if resp.status_code == 200 and "<html" in resp.text.lower():
-                    parsed = _parse_arxiv_html(canonical, resp.text, max_chars)
+                    parsed = _parse_arxiv_html(
+                        canonical, resp.text, max_chars, page_url=str(resp.url)
+                    )
                     if len(parsed.full_text) >= 50:
                         return parsed
                 if resp.status_code == 404:

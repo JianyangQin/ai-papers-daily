@@ -48,6 +48,9 @@ $$
 
 ## 二、核心方法拆解：把团队结构与共享上下文变成可编辑状态
 
+![Figure 1 : SMAT grew from one agent to a peak of 147 active agents. Starting from an empty repository, SMAT built an SMT…](https://arxiv.org/html/2612.34628v1/smt-teaser.svg)
+
+
 SMAT 的核心思想可以概括为：**组织，像工作本身一样，属于整个团队**。每个成员，包括新招募成员，都拥有同等组织权限，可以改变“谁在团队里”和“团队知道什么”。
 
 把团队视为一个可演化状态：
@@ -83,6 +86,9 @@ SMAT 让队友共同维护共享板：
 这里有一个重要工程取舍：**不直接编辑成员的私有上下文，而是编辑共享板，再在检索时把最新版本追加进私有上下文**。论文也探索过直接编辑私有上下文，但在长程任务中，编辑早期轮次会降低 KV cache 复用、增加推理成本；在紧耦合子任务中，编辑近期轮次还可能丢失后续需要的细节，迫使成员反复检查工作区和团队状态。共享板原地修正的好处是：一次修正可以改变所有后续读者的检索结果，同时不使已有缓存前缀失效。
 
 ## 三、关键实验与对比：成本不更高时，团队超过独立运行的并集
+
+![Figure 2 : From collective work to collective organizing. (a) In orchestrator-led teams, a lead agent assigns the work; …](https://arxiv.org/html/2612.34628v1/smat-overview.svg)
+
 
 论文在三种并行度不同的任务结构上评估：紧耦合的 ProgramBench、松耦合的 SWE-sweep、以及 largely sequential 的 Terminal-Bench 4.1。
 

@@ -8,6 +8,8 @@
 .md-typeset img {
   display: block;
   margin: 1rem auto;
+  background-color: #ffffff;
+  padding: 0.4rem;
   border-radius: 0.35rem;
   max-height: 540px;
 }

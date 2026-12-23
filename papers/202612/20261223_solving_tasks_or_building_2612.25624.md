@@ -49,6 +49,9 @@ Coding Agent 正在从“修一个 issue”走向“从零构建并持续演化�
 
 ## 二、核心方法拆解：两阶段解耦与配对参照
 
+![Figure 1: Workflow and metric layout of SpaghettiCodeBench . In Stage 1, a builder constructs a repository from scratch …](https://arxiv.org/html/2612.25624v2/spaghetticodebench_fig2_v10.svg)
+
+
 ### 1. 两阶段工作流
 
 每个 task family 定义一个自包含软件项目，包含一串构建需求、5 个未来维护任务，以及一个规范参考仓库 ref41。
@@ -112,6 +115,9 @@ B=1+L+\frac{D}{40}+E+C.
 \]
 
 ## 三、关键实验与对比：所有 builder 都落后于 ref41
+
+![Figure 2: Token use relative to ref41 . Filled/hollow markers denote candidate pass/fail, and circles/squares denote ref…](https://arxiv.org/html/2612.25624v2/maintenance-cost.svg)
+
 
 ### 1. 主结果：构建通过不等于下游可维护
 

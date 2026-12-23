@@ -46,6 +46,9 @@ summary_short: 训练长程 Agent 的主流做法是“先造可执行环境，�
 
 ## 二、从 Web 记录到 SeedTraj：三道门先保证“像 Agent 轨迹”
 
+![Figure 1: Overview of Web2LongTraj. Web records are reconstructed into audited short trajectories; AnchorStretch separat…](https://arxiv.org/html/2612.29491v1/fig01_integrated_pipeline_v24.svg)
+
+
 论文把一条 Agent 轨迹形式化表示为：
 
 $$
@@ -81,6 +84,9 @@ $$
 这一步很重要。它把“网页里讲了什么”与“Agent 训练里能监督什么”区分开。没有 observation audit，后面的长程扩展很可能只是把不可信文本拉长。
 
 ## 三、两个长程扩展算子：拉依赖距离，也拉多任务结构
+
+![Figure 2: Construction of SeedTraj through readiness scoring, source-grounded multi-step reconstruction, and rejection o…](https://arxiv.org/html/2612.29491v1/fig02_mining_v6.svg)
+
 
 SeedTraj 的平均长度只有约 1.6K tokens。它能教单任务交互，但不足以监督“跨大量中间步骤恢复早先依赖”和“同一 session 中管理多个相关任务”。论文用两个算子分别补这两个轴。
 

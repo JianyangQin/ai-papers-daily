@@ -58,6 +58,9 @@ $$
 
 ## 二、核心方法拆解
 
+![Figure 1 : Jupiter trains a self-teacher to reason as the student would. (a) Both teachers omit a 1 a_{1} . The untraine…](https://arxiv.org/html/2612.35406v1/teaser.svg)
+
+
 Jupiter 的名字是 **JUdged PrIvileged TEacheR**。它的方法分两阶段：先训练特权自教师，再用教师教学生。
 
 ### 2.1 阶段一：用基座模型裁判“思维模式”
@@ -121,6 +124,9 @@ $$
 这里 OPD 的教师 $\pi_T$ 不看参考解，只对 SFT 学生的行为做 on-policy 校正。论文的工程判断是：当教师轨迹已经接近学生分布时，SFT 是强默认；当 SFT 引入分布偏移时，SFT→OPD 在原始模型自己的状态上做纠正，比直接模仿教师轨迹更稳。
 
 ## 三、关键实验与对比
+
+![Figure 2 : On-policy SD with the untrained self-teacher on hard math (Qwen3-4B-Instruct-2507). (a) Pass@1 relative to th…](https://arxiv.org/html/2612.35406v1/sd_failure.svg)
+
 
 实验主体是 Qwen3-4B-Instruct-2507，单节点 8×H100，采样预算 16,384 tokens。数学：从 InT、POPE、Polaris 清洗后选出 750 道 pass@64 为零的 hard 题，650 训练、100 留作 in-distribution，OOD 用 AIME 2025/2026 和 HMMT Nov 2025。代码：从 open-r1 选 2,635 道 pass@16 为零的 Codeforces 题，2,535 训练、100 留作 hard 测试，OOD 用 LiveCodeBench v6 的 131 道题。
 
