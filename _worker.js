@@ -2072,6 +2072,21 @@ function serializeInterest(row) {
     updated_at: row.updated_at
   };
 }
+function serializeTrackedEntity(row) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    display_name: row.display_name || row.name,
+    aliases: JSON.parse(row.aliases_json || "[]"),
+    affiliation: row.affiliation || "",
+    topics: JSON.parse(row.topics_json || "[]"),
+    boost: row.boost,
+    status: row.status,
+    source: row.source,
+    updated_at: row.updated_at
+  };
+}
 
 // src/routes/candidates.ts
 var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -2216,9 +2231,11 @@ function buildDailyCard(batchDate, papers, workerBaseUrl, siteBaseUrl) {
   ];
   papers.forEach((paper, idx) => {
     elements.push({ tag: "hr" });
+    const badgeLine = paper.highlights ? `
+${paper.highlights}` : "";
     elements.push({
       tag: "markdown",
-      content: `**#${idx + 1} [${paper.topic}] ${paper.title_zh}**
+      content: `**#${idx + 1} [${paper.topic}] ${paper.title_zh}**${badgeLine}
 ${paper.summary_short}`
     });
     elements.push({
@@ -2349,7 +2366,8 @@ function buildSinglePaperCard(paper, workerBaseUrl, siteBaseUrl) {
         {
           tag: "markdown",
           content: `**${paper.title_zh}**
-*${paper.title}*
+*${paper.title}*${paper.highlights ? `
+${paper.highlights}` : ""}
 
 ${paper.summary_short}
 
@@ -2923,15 +2941,16 @@ function createPapersRouter(options = {}) {
       await c.env.DB.prepare(
         `INSERT INTO papers (
            paper_id, arxiv_id, title, title_zh, topic, published_date,
-           site_url, arxiv_url, summary_short, source_type, submitted_by,
+           site_url, arxiv_url, summary_short, highlights, source_type, submitted_by,
            feishu_message_id, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(arxiv_id) DO UPDATE SET
            title = excluded.title,
            title_zh = excluded.title_zh,
            topic = excluded.topic,
            site_url = excluded.site_url,
            summary_short = excluded.summary_short,
+           highlights = excluded.highlights,
            feishu_message_id = COALESCE(excluded.feishu_message_id, papers.feishu_message_id)`
       ).bind(
         p.paper_id,
@@ -2943,6 +2962,7 @@ function createPapersRouter(options = {}) {
         p.site_url ?? "",
         p.arxiv_url ?? `https://arxiv.org/abs/${arxivId}`,
         p.summary_short ?? "",
+        p.highlights ?? "",
         p.source_type ?? "auto",
         p.submitted_by ?? null,
         p.feishu_message_id ?? null,
@@ -3225,6 +3245,178 @@ ${lines.join("\n")}` : "\u6682\u65E0\u7814\u7A76\u65B9\u5411\u3002" },
         );
         return;
       }
+      if (cmd === "/authors" || cmd === "/watchlist" || cmd.startsWith("/authors ") || cmd.startsWith("/watchlist ")) {
+        const filterQuery = cmd.includes(" ") ? cmd.slice(cmd.indexOf(" ") + 1).trim() : "";
+        const { results } = await c.env.DB.prepare(
+          "SELECT * FROM tracked_entities WHERE status = 'active' ORDER BY kind ASC, boost DESC, name ASC"
+        ).all();
+        const items = results.map(serializeTrackedEntity);
+        const authors = items.filter((i) => i.kind === "author");
+        const orgs = items.filter((i) => i.kind === "affiliation");
+        if (filterQuery) {
+          const needle = filterQuery.toLowerCase();
+          const matchedAuthors = authors.filter(
+            (a) => a.name.toLowerCase().includes(needle) || a.display_name.toLowerCase().includes(needle) || a.affiliation.toLowerCase().includes(needle) || a.topics.some((t) => t.toLowerCase().includes(needle))
+          );
+          const matchedOrgs = orgs.filter(
+            (o) => o.name.toLowerCase().includes(needle) || o.display_name.toLowerCase().includes(needle) || o.topics.some((t) => t.toLowerCase().includes(needle))
+          );
+          const sections2 = [];
+          if (matchedAuthors.length) {
+            const shown = matchedAuthors.slice(0, 50);
+            const overflow = matchedAuthors.length > shown.length ? `
+\u2026 \u53E6\u6709 ${matchedAuthors.length - shown.length} \u4F4D\uFF0C\u53EF\u5728\u98DE\u4E66\u591A\u7EF4\u8868\u683C\u300C\u6309\u9886\u57DF\u5C55\u5F00\u300D\u89C6\u56FE\u67E5\u770B` : "";
+            sections2.push(
+              `\u{1F31F} \u5339\u914D\u300C${filterQuery}\u300D\u7684\u5173\u6CE8\u5B66\u8005 (${matchedAuthors.length} \u4F4D)\uFF1A
+` + shown.map((a) => `\u2022 ${a.display_name} (${a.name})`).join("\n") + overflow
+            );
+          }
+          if (matchedOrgs.length) {
+            sections2.push(
+              `\u{1F3DB}\uFE0F \u5339\u914D\u300C${filterQuery}\u300D\u7684\u5173\u6CE8\u673A\u6784 (${matchedOrgs.length} \u5BB6)\uFF1A
+` + matchedOrgs.map((o) => `\u2022 ${o.display_name} (${o.name})`).join("\n")
+            );
+          }
+          await feishu.replyMessage(
+            messageId,
+            { text: sections2.length ? sections2.join("\n\n") : `\u672A\u627E\u5230\u4E0E\u300C${filterQuery}\u300D\u76F8\u5173\u7684\u5173\u6CE8\u5B66\u8005\u6216\u673A\u6784\u3002` },
+            "text"
+          );
+          return;
+        }
+        const sections = [];
+        if (items.length <= 25) {
+          if (authors.length) {
+            sections.push(
+              `\u{1F31F} \u5173\u6CE8\u5B66\u8005 (${authors.length} \u4F4D)\uFF1A
+` + authors.map((a) => {
+                const tag = a.topics.length ? ` \xB7 \u9886\u57DF: ${a.topics.join("/")}` : "";
+                return `\u2022 ${a.display_name} (${a.name})${tag}`;
+              }).join("\n")
+            );
+          }
+          if (orgs.length) {
+            sections.push(
+              `\u{1F3DB}\uFE0F \u5173\u6CE8\u673A\u6784/\u5B9E\u9A8C\u5BA4 (${orgs.length} \u5BB6)\uFF1A
+` + orgs.map((o) => {
+                const tag = o.topics.length ? ` \xB7 \u9886\u57DF: ${o.topics.join("/")}` : "";
+                return `\u2022 ${o.display_name} (${o.name})${tag}`;
+              }).join("\n")
+            );
+          }
+        } else {
+          const topicCounts = /* @__PURE__ */ new Map();
+          for (const a of authors) {
+            for (const t of a.topics) {
+              topicCounts.set(t, (topicCounts.get(t) ?? 0) + 1);
+            }
+          }
+          const summaryLines = Array.from(topicCounts.entries()).sort((a, b) => b[1] - a[1]).map(([topic, count]) => `\u2022 ${topic}\uFF1A${count} \u4F4D\u5B66\u8005`);
+          sections.push(
+            `\u{1F31F} \u5173\u6CE8\u5B66\u8005\u5171 ${authors.length} \u4F4D \xB7 \u{1F3DB}\uFE0F \u5173\u6CE8\u673A\u6784\u5171 ${orgs.length} \u5BB6
+
+\u5404\u9886\u57DF\u8986\u76D6\u5B66\u8005\u6570\uFF1A
+${summaryLines.join("\n")}
+
+\u{1F4A1} \u67E5\u770B\u5177\u4F53\u9886\u57DF\u540D\u5355\uFF1A/authors <\u9886\u57DF\u5173\u952E\u8BCD>\uFF08\u5982 /authors Agent \u5B89\u5168\uFF09` + (c.env.FEISHU_BITABLE_APP_TOKEN ? `
+\u{1F4CA} \u5B8C\u6574\u540D\u5355\u8BF7\u89C1\u98DE\u4E66\u591A\u7EF4\u8868\u683C\uFF1Ahttps://qcnvww7sz0ni.feishu.cn/base/${c.env.FEISHU_BITABLE_APP_TOKEN}` : "")
+          );
+        }
+        await feishu.replyMessage(
+          messageId,
+          { text: sections.length ? sections.join("\n\n") : "\u6682\u65E0\u5173\u6CE8\u5B66\u8005\u6216\u673A\u6784\u3002" },
+          "text"
+        );
+        return;
+      }
+      if (cmd.startsWith("/author add ")) {
+        const parts = cmd.slice("/author add ".length).split("|").map((s) => s.trim()).filter(Boolean);
+        const name = parts[0];
+        if (!name) {
+          await feishu.replyMessage(
+            messageId,
+            { text: "\u7528\u6CD5\uFF1A/author add \u82F1\u6587\u7F72\u540D | \u4E2D\u6587\u540D(\u673A\u6784) [| \u6240\u5C5E\u9886\u57DF1,\u6240\u5C5E\u9886\u57DF2]" },
+            "text"
+          );
+          return;
+        }
+        const displayName = parts[1] || name;
+        const topics = parts[2] ? parts[2].split(/[,，]/).map((s) => s.trim()).filter(Boolean) : [];
+        const id = `author-${slugifyInterestId(name)}`;
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        await c.env.DB.prepare(
+          `INSERT INTO tracked_entities (
+             id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+           ) VALUES (?, 'author', ?, ?, '[]', '', ?, 2.5, 'active', 'manual', ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             display_name = excluded.display_name,
+             topics_json = excluded.topics_json,
+             status = 'active',
+             updated_at = excluded.updated_at`
+        ).bind(id, name, displayName, JSON.stringify(topics), now).run();
+        const topicNote = topics.length ? `\uFF0C\u6240\u5C5E\u9886\u57DF: ${topics.join("\u3001")}` : "";
+        await feishu.replyMessage(
+          messageId,
+          { text: `\u2705 \u5DF2\u52A0\u5165\u5173\u6CE8\u5B66\u8005\uFF1A${displayName}\uFF08arXiv \u7F72\u540D: ${name}${topicNote}\uFF0C\u52A0\u6743 +2.5\uFF09\u3002` },
+          "text"
+        );
+        return;
+      }
+      if (cmd.startsWith("/author rm ")) {
+        const key = cmd.slice("/author rm ".length).trim();
+        const idGuess = key.startsWith("author-") ? key : `author-${slugifyInterestId(key)}`;
+        const res = await c.env.DB.prepare(
+          "UPDATE tracked_entities SET status = 'disabled', updated_at = ? WHERE kind = 'author' AND (id = ? OR LOWER(name) = LOWER(?))"
+        ).bind((/* @__PURE__ */ new Date()).toISOString(), idGuess, key).run();
+        const text = res.meta.changes ? `\u2705 \u5DF2\u53D6\u6D88\u5173\u6CE8\u5B66\u8005\uFF1A${key}` : `\u26A0\uFE0F \u672A\u627E\u5230\u5BF9\u5E94\u5173\u6CE8\u5B66\u8005\uFF1A${key}`;
+        await feishu.replyMessage(messageId, { text }, "text");
+        return;
+      }
+      if (cmd.startsWith("/org add ")) {
+        const parts = cmd.slice("/org add ".length).split("|").map((s) => s.trim()).filter(Boolean);
+        const name = parts[0];
+        if (!name) {
+          await feishu.replyMessage(
+            messageId,
+            { text: "\u7528\u6CD5\uFF1A/org add \u673A\u6784\u82F1\u6587\u540D | \u4E2D\u6587\u7B80\u79F0 [| \u6240\u5C5E\u9886\u57DF1,\u6240\u5C5E\u9886\u57DF2]" },
+            "text"
+          );
+          return;
+        }
+        const displayName = parts[1] || name;
+        const topics = parts[2] ? parts[2].split(/[,，]/).map((s) => s.trim()).filter(Boolean) : [];
+        const id = `org-${slugifyInterestId(name)}`;
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        await c.env.DB.prepare(
+          `INSERT INTO tracked_entities (
+             id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+           ) VALUES (?, 'affiliation', ?, ?, '[]', ?, ?, 1.2, 'active', 'manual', ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             display_name = excluded.display_name,
+             topics_json = excluded.topics_json,
+             status = 'active',
+             updated_at = excluded.updated_at`
+        ).bind(id, name, displayName, displayName, JSON.stringify(topics), now).run();
+        const topicNote = topics.length ? `\uFF0C\u6240\u5C5E\u9886\u57DF: ${topics.join("\u3001")}` : "";
+        await feishu.replyMessage(
+          messageId,
+          { text: `\u2705 \u5DF2\u52A0\u5165\u5173\u6CE8\u673A\u6784/\u5B9E\u9A8C\u5BA4\uFF1A${displayName}\uFF08\u5339\u914D\u8BCD: ${name}${topicNote}\uFF0C\u52A0\u6743 +1.2\uFF09\u3002` },
+          "text"
+        );
+        return;
+      }
+      if (cmd.startsWith("/org rm ")) {
+        const key = cmd.slice("/org rm ".length).trim();
+        const idGuess = key.startsWith("org-") ? key : `org-${slugifyInterestId(key)}`;
+        const res = await c.env.DB.prepare(
+          "UPDATE tracked_entities SET status = 'disabled', updated_at = ? WHERE kind = 'affiliation' AND (id = ? OR LOWER(name) = LOWER(?))"
+        ).bind((/* @__PURE__ */ new Date()).toISOString(), idGuess, key).run();
+        const text = res.meta.changes ? `\u2705 \u5DF2\u53D6\u6D88\u5173\u6CE8\u673A\u6784\uFF1A${key}` : `\u26A0\uFE0F \u672A\u627E\u5230\u5BF9\u5E94\u5173\u6CE8\u673A\u6784\uFF1A${key}`;
+        await feishu.replyMessage(messageId, { text }, "text");
+        return;
+      }
       if (cmd === "/rank") {
         const lb = await getLeaderboard(c.env.DB, "week");
         const { results: suggested } = await c.env.DB.prepare(
@@ -3255,7 +3447,7 @@ ${recent}` : ""
       await feishu.replyMessage(
         messageId,
         {
-          text: "\u53EF\u7528\u6307\u4EE4\uFF1A\n\u2022 /add <arxiv\u94FE\u63A5\u6216ID>\n\u2022 /topics\n\u2022 /topic add <\u540D\u79F0> | <\u5173\u952E\u8BCD> [| cs.AI]\n\u2022 /rank\n\u2022 /me"
+          text: "\u53EF\u7528\u6307\u4EE4\uFF1A\n\u2022 /add <arxiv\u94FE\u63A5\u6216ID>\n\u2022 /topics\n\u2022 /topic add <\u540D\u79F0> | <\u5173\u952E\u8BCD> [| cs.AI]\n\u2022 /authors [\u9886\u57DF\u5173\u952E\u8BCD]\uFF08\u67E5\u770B\u5173\u6CE8\u5B66\u8005\u4E0E\u673A\u6784\uFF09\n\u2022 /author add <\u82F1\u6587\u7F72\u540D> | <\u4E2D\u6587\u540D(\u673A\u6784)> [| \u6240\u5C5E\u9886\u57DF1,\u6240\u5C5E\u9886\u57DF2]\n\u2022 /author rm <\u82F1\u6587\u7F72\u540D\u6216ID>\n\u2022 /org add <\u673A\u6784\u82F1\u6587\u540D> | <\u4E2D\u6587\u540D> [| \u6240\u5C5E\u9886\u57DF1,\u6240\u5C5E\u9886\u57DF2]\n\u2022 /rank\n\u2022 /me"
         },
         "text"
       );
@@ -3539,13 +3731,191 @@ function createStatsRouter() {
   return router;
 }
 
+// src/routes/watchlist.ts
+var VALID_KINDS = /* @__PURE__ */ new Set(["author", "affiliation"]);
+var VALID_STATUSES2 = /* @__PURE__ */ new Set(["active", "disabled"]);
+var VALID_SOURCES2 = /* @__PURE__ */ new Set(["preset", "manual"]);
+function createWatchlistRouter() {
+  const router = new Hono3();
+  router.get("/", async (c) => {
+    const kind = c.req.query("kind");
+    const status = c.req.query("status");
+    const topic = c.req.query("topic")?.trim();
+    const clauses = [];
+    const params = [];
+    if (kind) {
+      clauses.push("kind = ?");
+      params.push(kind);
+    }
+    if (status) {
+      clauses.push("status = ?");
+      params.push(status);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const stmt = c.env.DB.prepare(
+      `SELECT * FROM tracked_entities ${where} ORDER BY kind ASC, boost DESC, name ASC`
+    );
+    const { results } = await (params.length ? stmt.bind(...params) : stmt).all();
+    let items = results.map(serializeTrackedEntity);
+    if (topic) {
+      const needle = topic.toLowerCase();
+      items = items.filter(
+        (item) => item.topics.some((t) => t.toLowerCase() === needle)
+      );
+    }
+    return c.json({ items });
+  });
+  router.post("/", async (c) => {
+    const body = await c.req.json();
+    const kind = body.kind && VALID_KINDS.has(body.kind) ? body.kind : "author";
+    const name = body.name?.trim();
+    if (!name) {
+      return c.json({ error: "Field 'name' is required" }, 400);
+    }
+    const prefix = kind === "affiliation" ? "org" : "author";
+    const id = body.id?.trim() || `${prefix}-${slugifyInterestId(name)}`;
+    const displayName = body.display_name?.trim() || name;
+    const aliases = Array.isArray(body.aliases) ? body.aliases.map((a) => String(a).trim()).filter(Boolean) : [];
+    const affiliation = body.affiliation?.trim() || "";
+    const topics = Array.isArray(body.topics) ? body.topics.map((t) => String(t).trim()).filter(Boolean) : [];
+    const defaultBoost = kind === "affiliation" ? 1.2 : 2.5;
+    const boost = typeof body.boost === "number" ? body.boost : defaultBoost;
+    const status = body.status && VALID_STATUSES2.has(body.status) ? body.status : "active";
+    const source = body.source && VALID_SOURCES2.has(body.source) ? body.source : "manual";
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await c.env.DB.prepare(
+      `INSERT INTO tracked_entities (
+         id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         kind = excluded.kind,
+         name = excluded.name,
+         display_name = excluded.display_name,
+         aliases_json = excluded.aliases_json,
+         affiliation = excluded.affiliation,
+         topics_json = excluded.topics_json,
+         boost = excluded.boost,
+         status = excluded.status,
+         source = excluded.source,
+         updated_at = excluded.updated_at`
+    ).bind(
+      id,
+      kind,
+      name,
+      displayName,
+      JSON.stringify(aliases),
+      affiliation,
+      JSON.stringify(topics),
+      boost,
+      status,
+      source,
+      updatedAt
+    ).run();
+    const row = await c.env.DB.prepare("SELECT * FROM tracked_entities WHERE id = ?").bind(id).first();
+    return c.json({ item: serializeTrackedEntity(row) }, 201);
+  });
+  router.post("/batch", async (c) => {
+    const body = await c.req.json();
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    if (rawItems.length === 0) {
+      return c.json({ error: "Field 'items' must be a non-empty array" }, 400);
+    }
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const stmts = [];
+    const upsertedIds = [];
+    for (const item of rawItems) {
+      const name = item.name?.trim();
+      if (!name) continue;
+      const kind = item.kind && VALID_KINDS.has(item.kind) ? item.kind : "author";
+      const prefix = kind === "affiliation" ? "org" : "author";
+      const id = item.id?.trim() || `${prefix}-${slugifyInterestId(name)}`;
+      const displayName = item.display_name?.trim() || name;
+      const aliases = Array.isArray(item.aliases) ? item.aliases.map((a) => String(a).trim()).filter(Boolean) : [];
+      const affiliation = item.affiliation?.trim() || "";
+      const topics = Array.isArray(item.topics) ? item.topics.map((t) => String(t).trim()).filter(Boolean) : [];
+      const defaultBoost = kind === "affiliation" ? 1.2 : 2.5;
+      const boost = typeof item.boost === "number" ? item.boost : defaultBoost;
+      const status = item.status && VALID_STATUSES2.has(item.status) ? item.status : "active";
+      const source = item.source && VALID_SOURCES2.has(item.source) ? item.source : "manual";
+      stmts.push(
+        c.env.DB.prepare(
+          `INSERT INTO tracked_entities (
+             id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             kind = excluded.kind,
+             name = excluded.name,
+             display_name = excluded.display_name,
+             aliases_json = excluded.aliases_json,
+             affiliation = excluded.affiliation,
+             topics_json = excluded.topics_json,
+             boost = excluded.boost,
+             status = excluded.status,
+             source = excluded.source,
+             updated_at = excluded.updated_at`
+        ).bind(
+          id,
+          kind,
+          name,
+          displayName,
+          JSON.stringify(aliases),
+          affiliation,
+          JSON.stringify(topics),
+          boost,
+          status,
+          source,
+          updatedAt
+        )
+      );
+      upsertedIds.push(id);
+    }
+    for (let i = 0; i < stmts.length; i += 100) {
+      await c.env.DB.batch(stmts.slice(i, i + 100));
+    }
+    return c.json({ upserted: upsertedIds.length, ids: upsertedIds }, 201);
+  });
+  router.patch("/:id", async (c) => {
+    const id = c.req.param("id");
+    const existing = await c.env.DB.prepare("SELECT * FROM tracked_entities WHERE id = ?").bind(id).first();
+    if (!existing) {
+      return c.json({ error: "Tracked entity not found" }, 404);
+    }
+    const body = await c.req.json();
+    const name = body.name?.trim() || existing.name;
+    const displayName = body.display_name !== void 0 ? body.display_name.trim() || name : existing.display_name;
+    const aliasesJson = Array.isArray(body.aliases) ? JSON.stringify(body.aliases.map((a) => String(a).trim()).filter(Boolean)) : existing.aliases_json;
+    const affiliation = body.affiliation !== void 0 ? body.affiliation.trim() : existing.affiliation;
+    const topicsJson = Array.isArray(body.topics) ? JSON.stringify(body.topics.map((t) => String(t).trim()).filter(Boolean)) : existing.topics_json;
+    const boost = typeof body.boost === "number" ? body.boost : existing.boost;
+    const status = body.status && VALID_STATUSES2.has(body.status) ? body.status : existing.status;
+    const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    await c.env.DB.prepare(
+      `UPDATE tracked_entities
+       SET name = ?, display_name = ?, aliases_json = ?, affiliation = ?, topics_json = ?, boost = ?, status = ?, updated_at = ?
+       WHERE id = ?`
+    ).bind(name, displayName, aliasesJson, affiliation, topicsJson, boost, status, updatedAt, id).run();
+    const updated = await c.env.DB.prepare("SELECT * FROM tracked_entities WHERE id = ?").bind(id).first();
+    return c.json({ item: serializeTrackedEntity(updated) });
+  });
+  router.delete("/:id", async (c) => {
+    const id = c.req.param("id");
+    const res = await c.env.DB.prepare("DELETE FROM tracked_entities WHERE id = ?").bind(id).run();
+    if (!res.meta.changes) {
+      return c.json({ error: "Tracked entity not found" }, 404);
+    }
+    return c.json({ deleted: true, id });
+  });
+  return router;
+}
+
 // src/services/bitable_sync.ts
-var BATCH_SIZE = 20;
+var BATCH_SIZE = 100;
+var MAX_LINKED_RECORDS = 500;
 async function listAllRecords(feishu, appToken, tableId) {
   const records = [];
   let pageToken = "";
   while (true) {
-    const query = pageToken ? `?page_size=200&page_token=${encodeURIComponent(pageToken)}` : "?page_size=200";
+    const query = pageToken ? `?page_size=500&page_token=${encodeURIComponent(pageToken)}` : "?page_size=500";
     const data = await feishu.bitableRequest(
       `/bitable/v1/apps/${appToken}/tables/${tableId}/records${query}`
     );
@@ -3563,6 +3933,22 @@ async function saveSyncState(db, entityType, entityId, recordId) {
          bitable_record_id = excluded.bitable_record_id,
          last_synced_at = excluded.last_synced_at`
   ).bind(entityType, entityId, recordId, (/* @__PURE__ */ new Date()).toISOString()).run();
+}
+async function saveSyncStatesBatch(db, entityType, entries) {
+  if (entries.length === 0) return;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const stmts = entries.map(
+    (e) => db.prepare(
+      `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+           bitable_record_id = excluded.bitable_record_id,
+           last_synced_at = excluded.last_synced_at`
+    ).bind(entityType, e.entityId, e.recordId, now)
+  );
+  for (let i = 0; i < stmts.length; i += 100) {
+    await db.batch(stmts.slice(i, i + 100));
+  }
 }
 async function batchUpsertRecords(db, feishu, appToken, tableId, entityType, items, counts) {
   if (items.length === 0) return;
@@ -3590,10 +3976,12 @@ async function batchUpsertRecords(db, feishu, appToken, tableId, entityType, ite
           })
         }
       );
-      for (const c of chunk) {
-        await saveSyncState(db, entityType, c.entityId, c.recordId);
-        counts.updated++;
-      }
+      await saveSyncStatesBatch(
+        db,
+        entityType,
+        chunk.map((c) => ({ entityId: c.entityId, recordId: c.recordId }))
+      );
+      counts.updated += chunk.length;
     } catch {
       for (const c of chunk) {
         try {
@@ -3621,19 +4009,55 @@ async function batchUpsertRecords(db, feishu, appToken, tableId, entityType, ite
       }
     );
     const createdRecs = resp.records ?? [];
+    const createdStates = [];
     for (let j = 0; j < chunk.length; j++) {
       const rid = createdRecs[j]?.record_id;
       if (rid) {
-        await saveSyncState(db, entityType, chunk[j].entityId, rid);
+        createdStates.push({ entityId: chunk[j].entityId, recordId: rid });
       }
       counts.created++;
     }
+    await saveSyncStatesBatch(db, entityType, createdStates);
   }
 }
 function splitCsvField(value) {
-  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
+  if (Array.isArray(value)) {
+    return value.flatMap((v) => {
+      if (typeof v === "string") return [v.trim()];
+      if (v && typeof v === "object" && "text" in v) {
+        return String(v.text ?? "").split(/[,，\n]/).map((s) => s.trim());
+      }
+      return [String(v).trim()];
+    }).filter(Boolean);
+  }
   if (typeof value !== "string") return [];
   return value.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean);
+}
+function extractLinkRecordIds(value) {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    const ids = [];
+    for (const item of value) {
+      if (typeof item === "string" && item.trim()) {
+        ids.push(item.trim());
+      } else if (item && typeof item === "object") {
+        const recIds = item.record_ids ?? item.link_record_ids;
+        if (Array.isArray(recIds)) {
+          for (const rid of recIds) {
+            if (typeof rid === "string" && rid.trim()) ids.push(rid.trim());
+          }
+        }
+      }
+    }
+    return ids;
+  }
+  if (typeof value === "object") {
+    const recIds = value.link_record_ids ?? value.record_ids;
+    if (Array.isArray(recIds)) {
+      return recIds.filter((x) => typeof x === "string" && x.trim().length > 0);
+    }
+  }
+  return [];
 }
 function normalizeRemoteTimestamp(value) {
   if (typeof value === "number") return new Date(value).toISOString();
@@ -3645,7 +4069,12 @@ function normalizeRemoteTimestamp(value) {
 }
 async function syncBitableAll(db, env, feishu) {
   const empty = () => ({ created: 0, updated: 0, pulled: 0 });
-  const result = { papers: empty(), users: empty(), interests: empty() };
+  const result = {
+    papers: empty(),
+    users: empty(),
+    interests: empty(),
+    watchlist: empty()
+  };
   const appToken = env.FEISHU_BITABLE_APP_TOKEN;
   if (!appToken) return result;
   if (env.BITABLE_PAPERS_TABLE_ID) {
@@ -3732,8 +4161,148 @@ async function syncBitableAll(db, env, feishu) {
       result.users
     );
   }
+  const interestRecords = env.BITABLE_INTERESTS_TABLE_ID ? await listAllRecords(feishu, appToken, env.BITABLE_INTERESTS_TABLE_ID) : [];
+  const interestNameByRecId = /* @__PURE__ */ new Map();
+  for (const ir of interestRecords) {
+    const nm = String(ir.fields["\u540D\u79F0"] ?? "").trim();
+    if (nm) interestNameByRecId.set(ir.record_id, nm);
+  }
+  if (env.BITABLE_WATCHLIST_TABLE_ID) {
+    const remoteRecords = await listAllRecords(feishu, appToken, env.BITABLE_WATCHLIST_TABLE_ID);
+    const { results: localRows } = await db.prepare("SELECT * FROM tracked_entities").all();
+    const localMap = new Map(localRows.map((r) => [r.id, r]));
+    const remoteById = /* @__PURE__ */ new Map();
+    const watchlistWrites = [];
+    for (const rec of remoteRecords) {
+      const name = String(rec.fields["\u82F1\u6587\u5339\u914D\u540D"] ?? "").trim();
+      const displayName = String(rec.fields["\u5C55\u793A\u540D\u79F0"] ?? name).trim();
+      if (!name) continue;
+      const kindRaw = String(rec.fields["\u7C7B\u578B"] ?? "author").trim().toLowerCase();
+      const kind = kindRaw === "affiliation" || kindRaw === "org" || kindRaw === "\u673A\u6784" ? "affiliation" : "author";
+      let id = String(rec.fields["id"] ?? "").trim();
+      const missingRemoteId = !id;
+      if (missingRemoteId) {
+        const prefix = kind === "affiliation" ? "org" : "author";
+        id = `${prefix}-${slugifyInterestId(name)}`;
+      }
+      const remoteUpdated = normalizeRemoteTimestamp(rec.fields["\u66F4\u65B0\u65F6\u95F4"]);
+      const local = localMap.get(id);
+      const statusRaw = String(rec.fields["\u72B6\u6001"] ?? "active").trim().toLowerCase();
+      const remoteStatus = statusRaw === "disabled" ? "disabled" : "active";
+      const sourceRaw = String(rec.fields["\u6765\u6E90"] ?? "manual").trim().toLowerCase();
+      const remoteSource = sourceRaw === "preset" ? "preset" : "manual";
+      const selectTopics = splitCsvField(rec.fields["\u6240\u5C5E\u9886\u57DF"]);
+      const linkedTopics = extractLinkRecordIds(rec.fields["\u5173\u8054\u9886\u57DF\u65B9\u5411"]).map((rid) => interestNameByRecId.get(rid) ?? "").filter(Boolean);
+      const topics = Array.from(/* @__PURE__ */ new Set([...selectTopics, ...linkedTopics]));
+      const aliases = splitCsvField(rec.fields["\u522B\u540D"]);
+      const affiliation = String(rec.fields["\u6240\u5C5E\u5355\u4F4D"] ?? "").trim();
+      const defaultBoost = kind === "affiliation" ? 1.2 : 2.5;
+      const boost = Number(rec.fields["\u52A0\u6743\u5206"] ?? defaultBoost) || defaultBoost;
+      const effectiveUpdated = Date.parse(remoteUpdated) > 0 ? remoteUpdated : (/* @__PURE__ */ new Date()).toISOString();
+      remoteById.set(id, {
+        record_id: rec.record_id,
+        fields: { ...rec.fields, id, \u66F4\u65B0\u65F6\u95F4: effectiveUpdated }
+      });
+      if (!local || Date.parse(remoteUpdated) > Date.parse(local.updated_at)) {
+        await db.prepare(
+          `INSERT INTO tracked_entities (
+               id, kind, name, display_name, aliases_json, affiliation, topics_json, boost, status, source, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               kind = excluded.kind,
+               name = excluded.name,
+               display_name = excluded.display_name,
+               aliases_json = excluded.aliases_json,
+               affiliation = excluded.affiliation,
+               topics_json = excluded.topics_json,
+               boost = excluded.boost,
+               status = excluded.status,
+               source = excluded.source,
+               updated_at = excluded.updated_at`
+        ).bind(
+          id,
+          kind,
+          name,
+          displayName || name,
+          JSON.stringify(aliases),
+          affiliation,
+          JSON.stringify(topics),
+          boost,
+          remoteStatus,
+          remoteSource,
+          effectiveUpdated
+        ).run();
+        result.watchlist.pulled++;
+        if (missingRemoteId) {
+          watchlistWrites.push({
+            entityId: id,
+            recordId: rec.record_id,
+            fields: { id, \u66F4\u65B0\u65F6\u95F4: effectiveUpdated }
+          });
+        } else {
+          await saveSyncState(db, "watchlist", id, rec.record_id);
+        }
+      }
+    }
+    const { results: refreshedWatchlist } = await db.prepare("SELECT * FROM tracked_entities").all();
+    const alreadyQueuedWatch = new Set(watchlistWrites.map((w) => w.entityId));
+    for (const row of refreshedWatchlist) {
+      if (alreadyQueuedWatch.has(row.id)) continue;
+      const dto = serializeTrackedEntity(row);
+      const remote = remoteById.get(dto.id);
+      const remoteUpdated = remote ? normalizeRemoteTimestamp(remote.fields["\u66F4\u65B0\u65F6\u95F4"]) : "";
+      const remoteSelectTopics = remote ? splitCsvField(remote.fields["\u6240\u5C5E\u9886\u57DF"]) : [];
+      const topicsMissingOnRemote = dto.topics.length > 0 && JSON.stringify([...dto.topics].sort()) !== JSON.stringify([...remoteSelectTopics].sort());
+      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated) || topicsMissingOnRemote) {
+        watchlistWrites.push({
+          entityId: dto.id,
+          recordId: remote?.record_id,
+          fields: {
+            id: dto.id,
+            \u7C7B\u578B: dto.kind,
+            \u82F1\u6587\u5339\u914D\u540D: dto.name,
+            \u5C55\u793A\u540D\u79F0: dto.display_name,
+            \u6240\u5C5E\u9886\u57DF: dto.topics,
+            \u6240\u5C5E\u5355\u4F4D: dto.affiliation,
+            \u522B\u540D: dto.aliases.join(","),
+            \u52A0\u6743\u5206: dto.boost,
+            \u72B6\u6001: dto.status,
+            \u6765\u6E90: dto.source,
+            \u66F4\u65B0\u65F6\u95F4: dto.updated_at
+          }
+        });
+      }
+    }
+    await batchUpsertRecords(
+      db,
+      feishu,
+      appToken,
+      env.BITABLE_WATCHLIST_TABLE_ID,
+      "watchlist",
+      watchlistWrites,
+      result.watchlist
+    );
+  }
+  const { results: watchStateRows } = await db.prepare("SELECT entity_id, bitable_record_id FROM sync_state WHERE entity_type = 'watchlist'").all();
+  const watchRecIdByEntityId = new Map(watchStateRows.map((s) => [s.entity_id, s.bitable_record_id]));
+  const { results: activeWatchRows } = await db.prepare("SELECT * FROM tracked_entities WHERE status = 'active' ORDER BY kind ASC, boost DESC, name ASC").all();
+  const expertRecIdsByTopic = /* @__PURE__ */ new Map();
+  for (const row of activeWatchRows) {
+    const dto = serializeTrackedEntity(row);
+    const recId = watchRecIdByEntityId.get(dto.id);
+    if (!recId) continue;
+    for (const topic of dto.topics) {
+      const key = topic.trim().toLowerCase();
+      if (!key) continue;
+      const list = expertRecIdsByTopic.get(key) ?? [];
+      if (!list.includes(recId)) {
+        list.push(recId);
+      }
+      expertRecIdsByTopic.set(key, list);
+    }
+  }
   if (env.BITABLE_INTERESTS_TABLE_ID) {
-    const remoteRecords = await listAllRecords(feishu, appToken, env.BITABLE_INTERESTS_TABLE_ID);
+    const remoteRecords = interestRecords;
     const { results: localRows } = await db.prepare("SELECT * FROM interests").all();
     const localMap = new Map(localRows.map((r) => [r.id, r]));
     const remoteById = /* @__PURE__ */ new Map();
@@ -3801,20 +4370,32 @@ async function syncBitableAll(db, env, feishu) {
       const dto = serializeInterest(row);
       const remote = remoteById.get(dto.id);
       const remoteUpdated = remote ? normalizeRemoteTimestamp(remote.fields["\u66F4\u65B0\u65F6\u95F4"]) : "";
-      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated)) {
+      const linkedRecIds = Array.from(
+        /* @__PURE__ */ new Set([
+          ...expertRecIdsByTopic.get(dto.name.trim().toLowerCase()) ?? [],
+          ...expertRecIdsByTopic.get(dto.id.trim().toLowerCase()) ?? []
+        ])
+      ).slice(0, MAX_LINKED_RECORDS);
+      const remoteLinkedRecIds = remote ? extractLinkRecordIds(remote.fields["\u5173\u6CE8\u4E13\u5BB6\u4E0E\u673A\u6784"]) : [];
+      const linksChanged = JSON.stringify([...linkedRecIds].sort()) !== JSON.stringify([...remoteLinkedRecIds].sort());
+      if (!remote || Date.parse(dto.updated_at) > Date.parse(remoteUpdated) || linksChanged) {
+        const fields = {
+          id: dto.id,
+          \u540D\u79F0: dto.name,
+          arXiv\u5206\u7C7B: dto.categories.join(","),
+          \u5173\u952E\u8BCD: dto.keywords.join(","),
+          \u6743\u91CD: dto.weight,
+          \u72B6\u6001: dto.status,
+          \u6765\u6E90: dto.source,
+          \u66F4\u65B0\u65F6\u95F4: dto.updated_at
+        };
+        if (linkedRecIds.length > 0 || remoteLinkedRecIds.length > 0) {
+          fields["\u5173\u6CE8\u4E13\u5BB6\u4E0E\u673A\u6784"] = linkedRecIds;
+        }
         interestWrites.push({
           entityId: dto.id,
           recordId: remote?.record_id,
-          fields: {
-            id: dto.id,
-            \u540D\u79F0: dto.name,
-            arXiv\u5206\u7C7B: dto.categories.join(","),
-            \u5173\u952E\u8BCD: dto.keywords.join(","),
-            \u6743\u91CD: dto.weight,
-            \u72B6\u6001: dto.status,
-            \u6765\u6E90: dto.source,
-            \u66F4\u65B0\u65F6\u95F4: dto.updated_at
-          }
+          fields
         });
       }
     }
@@ -3842,6 +4423,7 @@ function createApp(options = {}) {
   app2.use("/api/*", requireBearerAuth);
   app2.get("/api/ping", (c) => c.json({ ok: true }));
   app2.route("/api/interests", createInterestsRouter());
+  app2.route("/api/watchlist", createWatchlistRouter());
   app2.route("/api/candidates", createCandidatesRouter(options));
   app2.route("/api/papers", createPapersRouter(options));
   app2.route("/api/stats", createStatsRouter());
@@ -3860,6 +4442,10 @@ function createApp(options = {}) {
   return app2;
 }
 async function handleScheduled(cron, env, fetchImpl) {
+  if (cron === "0 0 * * *") {
+    await triggerGithubWorkflow(env, "daily-papers.yml", {}, fetchImpl);
+    return;
+  }
   const feishu = new FeishuClient(env, fetchImpl);
   if (cron === "0 10 * * 5") {
     const lb = await getLeaderboard(env.DB, "week");
