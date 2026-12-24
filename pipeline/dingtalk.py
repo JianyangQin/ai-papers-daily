@@ -70,7 +70,9 @@ def build_daily_dingtalk_markdown(
 
     if site_base_url:
         lines.append("---")
-        lines.append(f"🌐 [打开完整论文站]({site_base_url})")
+        lines.append(f"🌐 [打开完整论文站 · Ai, Papers Daily]({site_base_url})")
+    else:
+        lines.append("— Ai, Papers Daily")
 
     return {
         "msgtype": "markdown",
@@ -110,9 +112,9 @@ def build_single_dingtalk_markdown(
     if paper.arxiv_url:
         links.append(f"[arXiv 原文]({paper.arxiv_url})")
     if site_base_url:
-        links.append(f"[🌐 论文站]({site_base_url})")
+        links.append(f"[🌐 Ai, Papers Daily]({site_base_url})")
     lines.append(" · ".join(links))
-    lines.append(f"来源：{submitter}")
+    lines.append(f"来源：{submitter} · Ai, Papers Daily")
 
     return {
         "msgtype": "markdown",
