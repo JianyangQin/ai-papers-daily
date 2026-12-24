@@ -38,6 +38,8 @@ class Settings:
     feishu_app_id: str = ""
     feishu_app_secret: str = ""
     feishu_chat_id: str = ""
+    dingtalk_webhook_url: str = ""
+    dingtalk_secret: str = ""
     daily_top_n: int = 10
     candidate_pool_size: int = 25
     selection_mode: str = "auto"
@@ -61,6 +63,8 @@ class Settings:
             feishu_app_id=_env_str("FEISHU_APP_ID"),
             feishu_app_secret=_env_str("FEISHU_APP_SECRET"),
             feishu_chat_id=_env_str("FEISHU_CHAT_ID"),
+            dingtalk_webhook_url=_env_str("DINGTALK_WEBHOOK_URL"),
+            dingtalk_secret=_env_str("DINGTALK_SECRET"),
             daily_top_n=_env_int("DAILY_TOP_N", 10),
             candidate_pool_size=_env_int("CANDIDATE_POOL_SIZE", 25),
             selection_mode=_env_str("SELECTION_MODE", "auto").lower(),

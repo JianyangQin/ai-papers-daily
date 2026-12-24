@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import sys
 from typing import Any, Callable
 from openai import OpenAI
 
 from pipeline.client_worker import WorkerClient
 from pipeline.config import Settings
+from pipeline.dingtalk import build_single_dingtalk_markdown, send_dingtalk_message
 from pipeline.extractor import extract_paper_content
 from pipeline.feishu_card import build_single_paper_card_json, send_feishu_card
 from pipeline.fetchers.arxiv import fetch_single_arxiv_paper
@@ -27,6 +29,7 @@ def run_submit_pipeline(
     fetch_single_fn: Callable[[str], CandidatePaper] | None = None,
     extract_fn: Callable[[str], ExtractedPaper] | None = None,
     send_card_fn: Callable[[dict[str, Any]], str] | None = None,
+    send_dingtalk_fn: Callable[[dict[str, Any]], Any] | None = None,
 ) -> PublishedPaper:
     today = batch_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     arxiv_id = normalize_arxiv_id(arxiv_url_or_id)
@@ -57,6 +60,15 @@ def run_submit_pipeline(
         )
         if settings.feishu_app_id and settings.feishu_app_secret and settings.feishu_chat_id
         else ""
+    )
+    dingtalk_sender = send_dingtalk_fn or (
+        lambda payload: send_dingtalk_message(
+            settings.dingtalk_webhook_url,
+            payload,
+            secret=settings.dingtalk_secret,
+        )
+        if settings.dingtalk_webhook_url
+        else None
     )
 
     try:
@@ -93,6 +105,14 @@ def run_submit_pipeline(
                 published, settings.worker_base_url, settings.site_base_url
             )
             sender(card)
+            if settings.dingtalk_webhook_url or send_dingtalk_fn is not None:
+                try:
+                    dt_payload = build_single_dingtalk_markdown(
+                        published, settings.worker_base_url, settings.site_base_url
+                    )
+                    dingtalk_sender(dt_payload)
+                except Exception as err:
+                    print(f"[submit] Warning: failed to send DingTalk card: {err}", file=sys.stderr)
 
         return published
     finally:

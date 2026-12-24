@@ -10,6 +10,7 @@ from openai import OpenAI
 
 from pipeline.client_worker import WorkerClient
 from pipeline.config import Settings, load_preset_interests, load_preset_watchlist
+from pipeline.dingtalk import build_daily_dingtalk_markdown, send_dingtalk_message
 from pipeline.extractor import extract_paper_content
 from pipeline.feishu_card import (
     build_candidate_picker_card_json,
@@ -61,6 +62,7 @@ def run_daily_pipeline(
     | None = None,
     extract_fn: Callable[[str], ExtractedPaper] | None = None,
     send_card_fn: Callable[[dict[str, Any]], str] | None = None,
+    send_dingtalk_fn: Callable[[dict[str, Any]], Any] | None = None,
 ) -> list[PublishedPaper]:
     today = batch_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
@@ -93,6 +95,15 @@ def run_daily_pipeline(
         )
         if settings.feishu_app_id and settings.feishu_app_secret and settings.feishu_chat_id
         else ""
+    )
+    dingtalk_sender = send_dingtalk_fn or (
+        lambda payload: send_dingtalk_message(
+            settings.dingtalk_webhook_url,
+            payload,
+            secret=settings.dingtalk_secret,
+        )
+        if settings.dingtalk_webhook_url
+        else None
     )
 
     try:
@@ -240,6 +251,14 @@ def run_daily_pipeline(
             today, published, settings.worker_base_url, settings.site_base_url
         )
         sender(card)
+        if settings.dingtalk_webhook_url or send_dingtalk_fn is not None:
+            try:
+                dt_payload = build_daily_dingtalk_markdown(
+                    today, published, settings.worker_base_url, settings.site_base_url
+                )
+                dingtalk_sender(dt_payload)
+            except Exception as err:
+                print(f"[daily] Warning: failed to send DingTalk digest: {err}", file=sys.stderr)
         return published
     finally:
         if own_worker and wc is not None:

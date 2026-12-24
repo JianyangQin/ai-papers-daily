@@ -57,6 +57,8 @@ jobs:
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+          DINGTALK_WEBHOOK_URL: ${{ secrets.DINGTALK_WEBHOOK_URL }}
+          DINGTALK_SECRET: ${{ secrets.DINGTALK_SECRET }}
           DAILY_TOP_N: ${{ vars.DAILY_TOP_N || '10' }}
           SELECTION_MODE: ${{ vars.SELECTION_MODE || 'auto' }}
           INPUT_DATE: ${{ github.event.inputs.date }}
