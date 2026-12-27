@@ -1,0 +1,291 @@
+# 科研情报网（Research Intelligence Network）监控源冷启动种子表
+# 仅在 D1 intel_sources 为空时导入；日常可在飞书多维表格《情报监控源配置》或 /api/intel/sources CRUD 管理。
+# 合规红线：全部为面向公众免登录公开栏目 / 官方 RSS / 开源仓库 / 本机个人会话只读订阅。
+
+sources:
+  # ==================== 1. 政务公开申报指南 ====================
+  - id: gov-nsfc-guides
+    category_group: 1_政务公开申报指南
+    name: 国家自然科学基金委-公开项目指南
+    adapter: html_list
+    runtime: cloud
+    channel: gov
+    default_category: grant
+    target: https://www.nsfc.gov.cn/publish/portal0/tab434/
+    rules:
+      item_selector: "ul li a, .list_con a"
+      must_keywords: ["指南", "人工智能", "信息科学", "安全", "大模型", "智能体", "专项", "重大", "基金"]
+      max_items_per_run: 5
+      sub_type: nsfc
+      funder: 国家自然科学基金委
+    weight: 2.5
+    status: active
+
+  - id: gov-most-notices
+    category_group: 1_政务公开申报指南
+    name: 科技部官网-公开通知通告
+    adapter: html_list
+    runtime: cloud
+    channel: gov
+    default_category: grant
+    target: https://www.most.gov.cn/tztg/
+    rules:
+      item_selector: "ul li a, .list-main a"
+      must_keywords: ["重点研发", "揭榜挂帅", "人工智能", "指南", "安全", "申报", "征集"]
+      max_items_per_run: 5
+      sub_type: most
+      funder: 科技部
+    weight: 2.5
+    status: active
+
+  - id: gov-miit-tech
+    category_group: 1_政务公开申报指南
+    name: 工信部科技司-公开公告与揭榜任务
+    adapter: html_list
+    runtime: cloud
+    channel: gov
+    default_category: demand
+    target: https://www.miit.gov.cn/jgsj/kjs/wjfb/index.html
+    rules:
+      item_selector: "ul li a, .clist_con a"
+      must_keywords: ["人工智能", "大模型", "揭榜", "安全", "标准", "征集", "智能体"]
+      max_items_per_run: 5
+      sub_type: miit
+      funder: 工信部
+    weight: 2.2
+    status: active
+
+  # ==================== 2. 产学研联合基金 ====================
+  - id: ccf-enterprise-funds
+    category_group: 2_产学研联合基金
+    name: CCF 产学研合作基金公开专栏（犀牛鸟/胡杨林/蚂蚁/松果等）
+    adapter: html_list
+    runtime: cloud
+    channel: enterprise
+    default_category: grant
+    target: https://www.ccf.org.cn/Collaboration/Enterprise_Fund/
+    rules:
+      item_selector: "ul li a, .m-list a, .article-list a"
+      must_keywords: ["基金", "申报", "指南", "犀牛鸟", "胡杨林", "蚂蚁", "松果", "腾讯", "华为", "字节", "安全"]
+      max_items_per_run: 6
+      sub_type: ccf_fund
+      funder: CCF产学研联合基金
+    weight: 2.5
+    status: active
+
+  # ==================== 3. 企业真实难题悬赏 ====================
+  - id: huawei-chaspark-challenges
+    category_group: 3_企业真实难题悬赏
+    name: 华为黄大年茶思屋-公开难题揭榜与火花奖
+    adapter: chaspark
+    runtime: cloud
+    channel: enterprise
+    default_category: demand
+    target: https://www.chaspark.com/#/challenges
+    rules:
+      must_keywords: ["人工智能", "大模型", "智能体", "安全", "推理", "多模态", "具身", "编译", "验证"]
+      max_items_per_run: 6
+      sub_type: chaspark
+      funder: 华为黄大年茶思屋
+    weight: 2.3
+    status: active
+
+  # ==================== 4. 全球大厂与实验室博客 ====================
+  - id: blog-openai-news
+    category_group: 4_全球大厂与实验室博客
+    name: OpenAI News & Research RSS
+    adapter: rss
+    runtime: cloud
+    channel: blog
+    default_category: trend
+    target: https://openai.com/news/rss.xml
+    rules:
+      max_items_per_run: 8
+      sub_type: lab_blog
+    weight: 2.0
+    status: active
+
+  - id: blog-deepmind
+    category_group: 4_全球大厂与实验室博客
+    name: Google DeepMind Blog RSS
+    adapter: rss
+    runtime: cloud
+    channel: blog
+    default_category: trend
+    target: https://deepmind.google/blog/rss.xml
+    rules:
+      max_items_per_run: 8
+      sub_type: lab_blog
+    weight: 2.0
+    status: active
+
+  - id: blog-huggingface
+    category_group: 4_全球大厂与实验室博客
+    name: HuggingFace Blog RSS
+    adapter: rss
+    runtime: cloud
+    channel: blog
+    default_category: trend
+    target: https://huggingface.co/blog/feed.xml
+    rules:
+      max_items_per_run: 8
+      sub_type: lab_blog
+    weight: 1.7
+    status: active
+
+  # ==================== 5. 深度科技媒体与播客 ====================
+  - id: media-latent-space
+    category_group: 5_深度科技媒体与播客
+    name: Latent Space Podcast & Essays
+    adapter: rss
+    runtime: cloud
+    channel: blog
+    default_category: trend
+    target: https://www.latent.space/feed
+    rules:
+      max_items_per_run: 6
+      sub_type: interview
+    weight: 1.6
+    status: active
+
+  - id: media-simon-willison
+    category_group: 5_深度科技媒体与播客
+    name: Simon Willison Weblog (Agent & Prompt Security)
+    adapter: rss
+    runtime: cloud
+    channel: blog
+    default_category: trend
+    target: https://simonwillison.net/atom/everything/
+    rules:
+      max_items_per_run: 8
+      sub_type: interview
+    topics: ["Agent 安全", "智能体攻防", "Agent 智能体"]
+    weight: 1.6
+    status: active
+
+  # ==================== 6. 微信公众号情报源 (本地 wewe-rss / RSSHub) ====================
+  - id: wechat-all-feed
+    category_group: 6_微信公众号情报源
+    name: 本地 wewe-rss 公众号聚合源（机器之心/量子位/新智元/NSFC官微）
+    adapter: rss
+    runtime: local
+    channel: wechat
+    default_category: trend
+    target: http://127.0.0.1:4000/feeds/all.atom
+    rules:
+      max_items_per_run: 15
+      sub_type: wechat_article
+    weight: 1.8
+    status: active
+
+  # ==================== 7. Twitter 大牛与机构 (本地 OpenCLI) ====================
+  - id: tw-anthropic
+    category_group: 7_Twitter大牛与机构
+    name: Anthropic (@AnthropicAI)
+    adapter: twitter
+    runtime: local
+    channel: twitter
+    default_category: trend
+    target: "@AnthropicAI"
+    rules:
+      min_likes: 50
+      max_items_per_run: 8
+      sub_type: social_post
+    topics: ["AI 安全与对齐", "Agent 安全"]
+    weight: 2.0
+    status: active
+
+  - id: tw-karpathy
+    category_group: 7_Twitter大牛与机构
+    name: Andrej Karpathy (@karpathy)
+    adapter: twitter
+    runtime: local
+    channel: twitter
+    default_category: trend
+    target: "@karpathy"
+    rules:
+      min_likes: 100
+      max_items_per_run: 8
+      sub_type: social_post
+    weight: 2.0
+    status: active
+
+  - id: tw-dawnsong
+    category_group: 7_Twitter大牛与机构
+    name: Dawn Song (@DawnSongTweet)
+    adapter: twitter
+    runtime: local
+    channel: twitter
+    default_category: trend
+    target: "@DawnSongTweet"
+    rules:
+      min_likes: 20
+      max_items_per_run: 8
+      sub_type: social_post
+    topics: ["Agent 安全", "智能体攻防", "AI 安全与对齐"]
+    weight: 2.0
+    status: active
+
+  # ==================== 8. 小红书科研风向与招人 (本地 OpenCLI) ====================
+  - id: xhs-ai-recruiting
+    category_group: 8_小红书科研风向与招人
+    name: 小红书-AI课题组招生与博后实习信号
+    adapter: xhs
+    runtime: local
+    channel: xiaohongshu
+    default_category: trend
+    target: "AI 博士后 课题组 招人 大模型安全"
+    rules:
+      min_likes: 15
+      max_detail_notes: 5
+      exclude_keywords: ["保研辅导", "代写", "培训班", "机构", "广告"]
+      sub_type: recruit
+    weight: 1.5
+    status: active
+
+  - id: xhs-nsfc-grants
+    category_group: 8_小红书科研风向与招人
+    name: 小红书-国自然与联合基金申报风向
+    adapter: xhs
+    runtime: local
+    channel: xiaohongshu
+    default_category: grant
+    target: "国自然 青年基金 CCF联合基金 申报指南"
+    rules:
+      min_likes: 20
+      max_detail_notes: 5
+      exclude_keywords: ["润色机构", "代写", "卖课", "加V"]
+      sub_type: social_post
+    weight: 1.5
+    status: active
+
+  # ==================== 9. 顶会截稿与公开搜索补盲 ====================
+  - id: ccf-deadlines-ai-sec
+    category_group: 9_顶会截稿与公开补盲
+    name: CCF 顶会截稿日历（AI & 网络信息安全）
+    adapter: ccf_ddl
+    runtime: cloud
+    channel: github
+    default_category: deadline
+    target: https://raw.githubusercontent.com/ccfddl/ccf-deadlines/main/conference/allconf.yml
+    rules:
+      categories: ["AI", "SC"]
+      ranks: ["A", "B"]
+      max_days_ahead: 150
+      sub_type: cfp
+    weight: 1.8
+    status: active
+
+  - id: web-search-china-grants
+    category_group: 9_顶会截稿与公开补盲
+    name: 公开搜索补盲-国内AI揭榜挂帅与联合基金指南
+    adapter: web_search
+    runtime: cloud
+    channel: web
+    default_category: grant
+    target: '("申报指南" OR "揭榜挂帅" OR "联合基金") ("人工智能" OR "大模型" OR "智能体安全")'
+    rules:
+      max_items_per_run: 6
+      sub_type: web_backfill
+    weight: 1.7
+    status: active

@@ -5,6 +5,7 @@ description = "Daily AI paper discovery, deep Chinese analysis, static site publ
 requires-python = ">=3.11"
 dependencies = [
     "beautifulsoup4>=4.12.3",
+    "feedparser>=6.0.14",
     "httpx>=0.28.0",
     "mkdocs-material>=9.5.49",
     "mkdocs-minify-plugin>=0.8.0",
@@ -12,6 +13,7 @@ dependencies = [
     "pymdown-extensions>=10.12",
     "pymupdf>=1.25.0",
     "pyyaml>=6.0.2",
+    "trafilatura>=2.4.0",
 ]
 
 [dependency-groups]
