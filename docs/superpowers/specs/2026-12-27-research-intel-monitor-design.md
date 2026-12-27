@@ -1,37 +1,52 @@
-# AI Papers Research Intel Monitor — 科研情报网（采集、存储与展示）设计规格
+# 科研情报网（Research Intelligence Network）— 多模块并列架构、采集、存储与展示设计规格
 
 - **日期**：2026-12-27
-- **状态**：待审阅
-- **所属项目**：`Ai-Papers` 子系统扩展（与现有每日论文精选阅读站共用基础设施，代码完全解耦）
+- **状态**：待审阅（v2：确立多模块平级并列架构、现有 `AI Papers Daily` 零侵入保护、统一双模型 LLM 分析范式）
+- **定位说明**：整个系统顶层为**「科研情报网（Research Intelligence Network）」**；现有的 **`AI Papers Daily`（每日论文精选与深度解读）是其中的核心平级模块之一**，而不是把其他模块塞进 `AI Papers Daily` 内部。所有新模块与 `AI Papers Daily` 平级并列、独立运行、共享底层配置（`interests` / `watchlist` / `Settings` LLM 配置），且**对现有 `AI Papers Daily` 功能零破坏、零回归**。
 - **参考架构**：`koala73/worldmonitor`（态势快照与模块化多面板）、`sansan0/TrendRadar`（轻量多源聚合与飞书推送）、`ccfddl/ccf-deadlines`（顶会结构化日程）
-- **部署形态**：混合双引擎采集（GitHub Actions 云端公开源 + Mac 本机 `OpenCLI` & Docker `wewe-rss` 社交/公众号源）+ Cloudflare Worker & D1 + Cloudflare Pages (MkDocs Material) + 飞书多维表格双向管理
+- **部署形态**：混合双引擎采集（GitHub Actions 云端公开源 + Mac 本机 `OpenCLI` & Docker `wewe-rss` 社交/公众号源）+ Cloudflare Worker & D1 + Cloudflare Pages (MkDocs Material 多 Tab 站点) + 飞书多维表格双向管理
 
 ---
 
-## 1. 背景、目标与硬性工程红线
+## 1. 背景、顶层模块划分与硬性工程红线
 
-### 1.1 业务目标
-仅跟进 arXiv 最新论文只能看到滞后 3~6 个月的学术产出。本子系统在现有 `Ai-Papers` 之上建立面向**国内高校与科研院所课题组**的「科研情报网」，打通 **「盯什么（表格化可管理） → 怎么合法稳妥地爬 → 怎么去重结构化地存 → 怎么关联站内论文展示与推群」** 全链路，覆盖四大核心情报维度：
-1. **可申报项目雷达（`grant`）**：国自然（NSFC）公开指南、科技部/国科管公开重点研发与揭榜挂帅指南、重点省市科技厅公开专项、CCF-大厂产学研联合基金（犀牛鸟/胡杨林/松果/蚂蚁/字节/安全专项等）。
-2. **国家与真实产业需求（`demand`）**：部委公开技术榜单、华为黄大年茶思屋（`chaspark.com`）公开难题悬赏/火花奖、AI 安全标准征集与真实世界 AI/Agent 安全事件披露。
-3. **全球科研风向、大厂与大牛一手发声（`trend`）**：海外顶级 AI Lab 官方博客、深度播客文字稿、微信公众号科技媒体与研究院官微、Twitter/X 大牛与实验室动态、小红书高价值科研笔记（顶会现场、课题组招人/招博后隐性方向暴露、基金经验）。
-4. **学术作战日历（`deadline`）**：CCF-A / AI 与安全顶会截稿倒计时（CFP）及新兴 Workshop 议题。
+### 1.1 顶层并列模块架构（`AI Papers Daily` 作为平级子模块之一）
+仅跟进 arXiv 论文只能看到滞后 3~6 个月的学术产出。整个「科研情报网」由 **1 个态势总台 + 5 个平级业务模块** 组成，共用同一套「关注研究方向（`interests`）」与「关注学者/机构（`tracked_entities`）」底座，但各自采集、存储、构建完全解耦：
 
-### 1.2 三条硬性架构与合规红线（最高优先级）
+| 平级模块 | 模块职责 | 数据目录 / 表归属 | 对现有代码的影响 |
+|---|---|---|---|
+| **模块 1：📄 AI Papers Daily**（已上线） | 每日 arXiv + HF 论文抓取、Top 10 精选、中文深度解读、飞书阅读追踪与周榜 | `papers/` + `pipeline/run_daily.py` + D1 原有 8 张表 | **冻结保护（零修改核心逻辑、零改动现有 URL `/r/:paper_id` 与文章路径）** |
+| **模块 2：💰 项目申报雷达**（新增） | 国自然（NSFC）、科技部重点研发/揭榜挂帅、省科技厅专项、CCF-大厂联合基金公开指南与截止倒计时 | `intel/grants/` + D1 `intel_items (category='grant')` | 独立采集与独立导航栏目 |
+| **模块 3：🏛️ 国家与产业真需求**（新增） | 部委公开技术榜单、华为黄大年茶思屋公开难题悬赏、安全法规标准与真实 AI 安全事件 | `intel/demands/` + D1 `intel_items (category='demand'\|'policy')` | 独立采集与独立导航栏目 |
+| **模块 4：📡 全球科研风向**（新增） | 大厂/高校官方博客、媒体与播客访谈、微信公众号、Twitter 大牛动态、小红书课题组招人/顶会笔记 | `intel/trends/` + D1 `intel_items (category='trend')` | 独立采集与独立导航栏目 |
+| **模块 5：⏰ 学术作战日历**（新增） | CCF-A / AI 与安全顶会截稿倒计时（CFP）及新兴 Workshop 议题 | D1 `intel_items (category='deadline')` | 独立采集与独立面板 |
+| **总台：🌐 情报态势总览**（新增） | 类似 `worldmonitor` 的跨模块态势总览页，汇聚上述 5 大模块最新高优信号并做跨模块关联（如：某基金指南 ↔ 站内相关已解读论文） | `/monitor/`（或顶部独立一级 Tab） | 只读聚合展示，不影响原 `AI Papers Daily` 首页与双导航 |
 
-1. **合法合规与纯公开数据源红线（Legal & Public-Only Guardrail）**
+### 1.2 五条硬性架构与合规红线（最高优先级）
+
+1. **现有 `AI Papers Daily` 零干扰与故障隔离红线（Zero-Disruption Isolation）**
+   - **独立工作流与独立入口**：新模块使用独立的 CLI（`python -m pipeline.intel.run_intel`）与独立的 GitHub Actions 工作流（`intel-cloud.yml`），绝不混入 `daily-papers.yml`；即使某个外部情报源超时或构建失败，`AI Papers Daily` 的每日推群、单篇 `/add` 提交、阅读跳转统计照常运行。
+   - **路由与表隔离**：D1 新增表统一带 `intel_` 前缀（`0004_intel.sql`），绝不修改现有 `papers / candidates / read_events` 表结构；Worker 新增路由挂载在独立的 `/api/intel/*` 与 `/public/intel/*` 下；静态站启用 MkDocs Material `navigation.tabs` 顶部一级模块切换栏，保留原有 `AI Papers Daily` 全部 URL 结构与历史链接 100% 兼容。
+
+2. **完全沿用现有 `AI Papers Daily` 大模型分析范式（Unified Two-Tier LLM Pattern）**
+   - **零新增配置心智负担**：100% 复用 `pipeline/config.py` 中 `Settings.from_env()` 的 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`FAST_MODEL`、`WRITER_MODEL` 以及 `openai.OpenAI` 客户端依赖注入模式（`llm_client: Any = None`，无 Key 或单测时可优雅回退）。
+   - **同款「启发式初筛 → `FAST_MODEL` 批量打分归类 → `WRITER_MODEL` 高价值深度拆解」两级流水线**：
+     - **第一级（同 `pipeline/ranking.py`）**：先用确定性关键词 + `match_watchlist`（复用现有学者/机构匹配器）做零 Token 粗筛；再按 **10 条一批**调用 `FAST_MODEL`（`temperature=0.2`）输出 JSON 数组（含相关性打分、方向归类、核心摘要、以及项目经费/截止日期结构化字段；LLM 异常时自动回退到启发式规则结果，绝不中断管线）。
+     - **第二级（同 `pipeline/writer.py`）**：对精选出的高价值公开申报指南（`category='grant', score >= 8.0`）、重磅产业悬赏或大牛长篇访谈，调用 `WRITER_MODEL`（带 `max_retries=2` 与 Frontmatter 校验）生成带 YAML Frontmatter 的结构化中文深度解读 Markdown（例如拆解一份基金指南的：重点资助课题、评审关注点、与课题组现有积累的结合切入点）。
+
+3. **合法合规与纯公开数据源红线（Legal & Public-Only Guardrail）**
    - **严禁触碰任何非公开、涉密、内部或需申报账号登录的系统**：政务与科研基金类采集**仅限面向社会公众免登录公开发布的通知通告栏**（如基金委官网公开通知栏、科技部公开门户通知栏、省科技厅公开通知栏、CCF 官网公开基金栏、茶思屋公开悬赏页）。**严禁**访问或尝试抓取 ISIS 科学基金网络信息系统登录区、国家科技管理信息系统申报登录区、任何高校/部委内网、或任何标注涉密/内部公开的材料。
    - **严格遵守网站协议与低频礼貌采集**：公开网页采集器强制检查目标域名 `robots.txt`（若 `Disallow` 则立即跳过并标记需人工查看）；使用真实透明的 `User-Agent`；同域名强制串行请求且间隔 `>= 3.0s`，每日定时增量检查不超过 2 次；**严禁**绕过访问控制、严禁破解或绕过任何验证码（CAPTCHA / Turnstile / 滑块 / WAF 质询），一旦遇到 401/403/429 或验证拦截，立即停止该源本轮采集并记录状态。
    - **社交平台个人会话边界**：Twitter/X 与小红书仅在用户本机通过用户已自行登录授权的 `OpenCLI`（或用户手工导出的只读凭据）低频只读浏览公开可见帖子，间隔 `3.0~5.5s`，单轮严格配额封顶，不做任何自动登录、批量爬全站或写操作。
 
-2. **监控目标全量表格化分类与完整 CRUD 管理（Tabular & API-First Registry）**
+4. **监控目标全量表格化分类与完整 CRUD 管理（Tabular & API-First Registry）**
    - 系统中**所有“要盯的东西”**（每一个政务公开栏目、每一个联合基金主页、每一个公众号 RSS、每一位 Twitter 大牛账号、每一组小红书监控词、每一个官方博客）统一抽象为**监控目标表（`intel_sources`）**，按 `category_group`（业务大类）与 `channel`（采集渠道）分门别类组织。
    - 提供**三端一致的增删改查（CRUD）能力**：
      1. 标准 REST API（`GET / POST / PATCH / DELETE /api/intel/sources`）；
      2. 飞书多维表格《情报监控源配置》**双向同步**（直接在飞书表格中分门别类查看、新增一行、修改关键词/阈值、启停或归档删除，自动同步回 D1）；
      3. 冷启动种子文件 `config/intel_sources.yaml`（仅在 D1 空表首次启动时导入，后续以 D1 + 飞书表格为运行时真源）。
 
-3. **严格分层解耦与单文件体量控制（Layered Decoupling & File Size Cap）**
+5. **严格分层解耦与单文件体量控制（Layered Decoupling & File Size Cap）**
    - **业务解耦**：新增代码全部收敛在独立的 `pipeline/intel/`（Python）与 `worker/src/intel/`（TypeScript），**不把逻辑塞进现有的论文 `run_daily.py` 或现有的 694 行 `bitable_sync.ts`**（现有 `bitable_sync.ts` 仅保留一行委托调用 `syncIntelBitableTables()`）。
    - **单向四层架构（严禁反向导入与循环引用）**：
      - `Layer 0: types / models`（纯数据结构与常量，零业务依赖）
@@ -80,7 +95,7 @@
                │ FAST_MODEL 结构化提炼 → 关联站内已解读论文   │
                └──────────────────────┬───────────────────────┘
                                       ▼
-         高价值指南/长文落盘 `intel/YYYYMM/*.md` → `site_builder` 编译静态站 `/intel/`
+         高价值指南/长文落盘 `intel/{grants,demands,trends}/YYYYMM/*.md` → `site_builder` 编译多模块并列静态站
 ```
 
 ### 2.2 模块目录结构与职责/行数边界
@@ -93,8 +108,11 @@
 │   └── intel-local/
 │       ├── docker-compose.yml           # 本地一键启动 wewe-rss + rsshub
 │       └── launchd.plist.example        # macOS 定时唤醒执行本地采集模板
-├── intel/
-│   └── YYYYMM/                          # 归档的公开项目指南与高分深度长文 Markdown
+├── papers/                              # 【现有平级模块 1】AI Papers Daily 文章与摘要（完全不动）
+├── intel/                               # 【新增平级模块群】按模块分目录归档深度拆解 Markdown
+│   ├── grants/YYYYMM/                   # 项目申报雷达深度拆解（公开基金/专项指南）
+│   ├── demands/YYYYMM/                  # 国家与产业真需求深度拆解（揭榜/悬赏/法规）
+│   └── trends/YYYYMM/                   # 全球科研风向深度拆解（重磅大牛访谈/技术报告）
 ├── pipeline/
 │   └── intel/                           # 【独立子包】严格四层单向依赖
 │       ├── __init__.py
@@ -327,12 +345,13 @@ CREATE TABLE IF NOT EXISTS intel_seen_urls (
 - **`wechat_rss_adapter.py`（本地公众号容器）**：
   - 提供 `docker/intel-local/docker-compose.yml`（编排 `cooderl/wewe-rss` 与 `diygod/rsshub`），统一暴露标准 RSS 地址如 `http://127.0.0.1:4000/feeds/<mp_id>.atom`，直接复用 `rss_adapter` 解析，无需任何微信客户端注入。
 
-### 6.3 清洗、聚类与 `FAST_MODEL` 结构化 Prompt 契约
+### 6.3 清洗、聚类与双模型 LLM 分析契约（对齐 `AI Papers Daily` 的 `ranking.py` + `writer.py`）
+完全复用 `pipeline/config.py` 中的 `Settings.from_env()`（`OPENAI_API_KEY`、`OPENAI_BASE_URL`、`FAST_MODEL`、`WRITER_MODEL`）与 `openai.OpenAI` 客户端依赖注入模式：
 1. **7 日同事件聚类（`cluster.py`）**：
    - 将新帖子标题与正文前 200 字提取中英文关键词/实体集合，与最近 7 天已入库的 `intel_items` 计算加权 Jaccard 相似度；若相似度 `>= 0.55`（或指向同一个外部 arXiv ID / GitHub Repo / 同一份官方指南标题），归并入已有 `item_id` 的 `sources_json`，不再重复生成新卡片。
-2. **批量 LLM 提炼（`enricher.py`）**：
-   - 输入：通过粗筛的 `RawPost` + 当前活跃 `interests` 名称列表 + 匹配到的 `tracked_entities` 提示。
-   - 输出严格 JSON Schema：
+2. **第一级：启发式粗筛 + `FAST_MODEL` 10 条批量结构化提炼（`enricher.py`，对标 `pipeline/ranking.py`）**：
+   - 先用确定性关键词与 `pipeline.ranking.match_watchlist` 计算基础启发式分与命中关注学者/机构；若 `llm_client is None` 或接口异常，自动优雅回退到确定性启发式结果，绝不中断流水线。
+   - 按 **每批 10 条** 调用 `llm_client.chat.completions.create(model=settings.fast_model, temperature=0.2, ...)`，输出 JSON 数组，单元素 Schema：
      ```json
      {
        "is_relevant": true,
@@ -351,10 +370,12 @@ CREATE TABLE IF NOT EXISTS intel_seen_urls (
      }
      ```
    - 若 `is_relevant == false` 或 `score < 4.5`，仍把 `url_hash` 记入 `intel_seen_urls`（标记为已阅过滤，避免下次重抓重算），但不写入 `intel_items` 展示表。
+3. **第二级：`WRITER_MODEL` 高价值指南/长文深度拆解（`archiver.py`，对标 `pipeline/writer.py`）**：
+   - 对高分公开申报指南（`category == 'grant'` 且 `score >= 8.0`）、高价值企业难题悬赏或重磅大牛深度访谈，调用 `llm_client.chat.completions.create(model=settings.writer_model, ...)`（含 `max_retries=2` 与 YAML Frontmatter 解析校验，复用 `parse_article_frontmatter`），生成独立归档长文（如拆解一份基金指南的核心资助课题、申报限制、与课题组现有方向的结合建议），按模块分目录落盘至 `intel/{grants,demands,trends}/YYYYMM/*.md`。
 
 ---
 
-## 7. 飞书与论文阅读站融合展示设计
+## 7. 飞书与多模块并列站点展示设计（零侵入 `AI Papers Daily`）
 
 ### 7.1 飞书多维表格新增 2 张同步表（`bitable_intel.ts`）
 在现有飞书多维表格中新增两张表（环境变量选配 `BITABLE_INTEL_SOURCES_TABLE_ID` 与 `BITABLE_INTEL_GRANTS_TABLE_ID`，未配置时自动跳过，不影响原论文系统）：
@@ -362,22 +383,31 @@ CREATE TABLE IF NOT EXISTS intel_seen_urls (
 2. **《可申报项目与需求池》**：同步 `category IN ('grant', 'demand')` 的高分条目，其中 **`跟进状态`（未评估 / 关注中 / 拟申报 / 已提交 / 忽略）** 支持在飞书表格修改后反向同步回 D1 `tracking_status`。
 
 ### 7.2 飞书群消息与指令扩展
-- **高优新项目即时提醒**：每次 `POST /api/intel/ingest` 入库时，若存在 `category == 'grant'` 且 `score >= 8.0` 的全新公开申报指南，或 `tracking_status == 'applying'` 的项目距 `deadline_at` 恰剩 7 天，自动推一张简洁飞书卡片。
-- **群 `@机器人` 新指令**：
+- **高优新项目即时提醒**：每次 `POST /api/intel/ingest` 入库时，若存在 `category == 'grant'` 且 `score >= 8.0` 的全新公开申报指南，或 `tracking_status == 'applying'` 的项目距 `deadline_at` 恰剩 7 天，自动推一张简洁飞书卡片（与每日论文卡片完全独立，互不阻塞）。
+- **群 `@机器人` 新指令**：保留 `/add`、`/topics`、`/rank`、`/me` 原样不动，新增：
   - `/grants`：返回当前未截止的对口可申报项目与茶思屋悬赏 Top 10（附截止剩余天数与申报链接）。
   - `/intel`（或 `/intel Agent安全`）：返回近 3 天该方向高分科研风向、大牛发声与产业需求摘要。
 
-### 7.3 论文阅读站融合页（`/intel/` — `worldmonitor` 风格轻量多面板）
-在 `site_builder` 构建阶段调用独立的 `build_intel.py`：
-1. 生成 `docs/intel/index.md`（在 `mkdocs.yml` 顶部导航注册 `🌐 科研情报网`），并将 `intel/YYYYMM/*.md` 归档指南拷贝至 `docs/intel/YYYYMM/` 以支持全站搜索与永久阅读。
-2. 页面内置构建时拉取的静态兜底快照 `docs/assets/intel_snapshot.json`（保证即使离线或 Worker 冷启动也能 0ms 首屏渲染），页面打开后异步请求 Worker `GET /public/intel/snapshot` 无感刷新最新数据。
-3. **模块化面板布局（无冗余炫技，聚焦高信息密度检索）**：
-   - **顶部全局控制台**：研究方向筛选胶囊（与论文分类同名互通）+ 渠道开关（政务/基金/茶思屋/大厂博客/公众号/Twitter/小红书）+ 9 类监控源健康状态灯。
-   - **面板 A — 💰 可申报项目雷达（按截止倒计时排序）**：展示资助方、金额、截止剩余天数徽章（`<14天` 红色高亮）、申报资格、立项启示、站内归档指南全文链接。
+### 7.3 站点顶层多模块平级导航设计（`AI Papers Daily` 作为并列模块之一）
+启用 MkDocs Material 原生的 `navigation.tabs`（顶部一级模块导航栏），把各个业务模块并列排布，**且 100% 保留现有 `AI Papers Daily` 的所有文章 URL 路径（`YYYYMM/*.md`）与首页/分类阅读体验**：
+
+```text
+顶部一级并列模块栏 (navigation.tabs):
+┌───────────────────┬──────────────────┬──────────────────┬──────────────────┬──────────────────┐
+│ 📄 AI Papers Daily │ 🌐 情报态势总台   │ 💰 项目申报雷达   │ 🏛️ 国家与产业需求 │ 📡 全球科研风向   │
+│ (现有论文模块不动) │ (/monitor/)      │ (/grants/)       │ (/demands/)      │ (/trends/)       │
+└───────────────────┴──────────────────┴──────────────────┴──────────────────┴──────────────────┘
+```
+
+1. **构建解耦**：现有 `site_builder/build_mkdocs.py` 中对 `papers/YYYYMM/*.md` 的扫描与生成逻辑保持原样；独立的 `site_builder/build_intel.py` 负责生成并列模块的 `docs/monitor/`、`docs/grants/`、`docs/demands/`、`docs/trends/` 页面并返回附加的一级 `nav` Tab 节点，若 `intel` 尚未初始化或无数据，`AI Papers Daily` 单独构建依然 100% 正常通过。
+2. **双层数据快照（0ms 首屏 + 动态刷新）**：页面内置构建期静态快照 `docs/assets/intel_snapshot.json`，打开后异步请求 Worker `GET /public/intel/snapshot` 无感刷新最新数据。
+3. **`🌐 情报态势总台 (/monitor/)` 模块化面板布局（参考 `worldmonitor`）**：
+   - **顶部全局控制台**：研究方向筛选胶囊（与 `AI Papers Daily` 共享同一套方向名）+ 渠道开关（政务/基金/茶思屋/大厂博客/公众号/Twitter/小红书）+ 9 类监控源健康状态灯。
+   - **面板 A — 💰 可申报项目雷达（按截止倒计时排序）**：展示资助方、金额、截止剩余天数徽章（`<14天` 红色高亮）、申报资格、立项启示、深度拆解全文链接。
    - **面板 B — 🏛️ 国家与真实产业需求（含茶思屋悬赏 & 安全法规/事故）**：展示发榜方、痛点摘要、课题组切入建议。
    - **面板 C — 📡 全球科研风向 & 大牛/招人信号**：聚合大厂官方博客、公众号专访、Twitter 大牛动态、小红书课题组招人/顶会笔记，多信源报道自动折叠为徽章。
-   - **面板 D — ⏰ 顶会 CFP 倒计时 & 研究方向三流共振榜**：展示近期顶会截稿倒计时，以及哪些研究方向近期同时出现「论文激增 + 大牛热议 + 基金/企业发榜」。
-   - **论文联动抽屉**：点击任一情报卡片上的「🔗 关联站内论文 (N)」，就地展开站内已深度解读的相关论文列表，一键跳入阅读。
+   - **面板 D — ⏰ 学术作战日历 & 跨模块共振榜**：展示近期顶会 CFP 截稿倒计时，以及哪些研究方向近期同时在 **「AI Papers Daily 论文 + 全球风向 + 项目申报/产业需求」** 三个模块出现信号共振。
+   - **跨模块关联抽屉**：点击任一情报卡片上的「🔗 关联 AI Papers Daily 解读 (N)」，就地展开同方向近期已解读的论文列表，实现多模块平级联动。
 
 ---
 
