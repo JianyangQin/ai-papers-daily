@@ -8,6 +8,9 @@ import { createPapersRouter } from "./routes/papers.js";
 import { createRedirectRouter } from "./routes/redirect.js";
 import { createStatsRouter } from "./routes/stats.js";
 import { createWatchlistRouter } from "./routes/watchlist.js";
+import { createIntelItemsRouter } from "./intel/routes_items.js";
+import { createIntelPublicRouter } from "./intel/routes_public.js";
+import { createIntelSourcesRouter } from "./intel/routes_sources.js";
 import { syncBitableAll } from "./services/bitable_sync.js";
 import { FeishuClient } from "./services/feishu_api.js";
 import { triggerGithubWorkflow } from "./services/github_dispatch.js";
@@ -22,6 +25,7 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
 
   // Public tracking redirect & Feishu OAuth callback
   app.route("/", createRedirectRouter(options));
+  app.route("/public/intel", createIntelPublicRouter());
 
   // Feishu interactive card & event callbacks
   app.route("/feishu/card", createFeishuCardRouter(options));
@@ -35,6 +39,8 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   app.route("/api/candidates", createCandidatesRouter(options));
   app.route("/api/papers", createPapersRouter(options));
   app.route("/api/stats", createStatsRouter());
+  app.route("/api/intel/sources", createIntelSourcesRouter());
+  app.route("/api/intel", createIntelItemsRouter(options));
   app.post("/api/sync/bitable", async (c) => {
     try {
       const feishu = new FeishuClient(c.env, fetchImpl);

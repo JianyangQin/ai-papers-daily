@@ -14,6 +14,8 @@ export interface Env {
   BITABLE_USERS_TABLE_ID?: string;
   BITABLE_INTERESTS_TABLE_ID?: string;
   BITABLE_WATCHLIST_TABLE_ID?: string;
+  BITABLE_INTEL_SOURCES_TABLE_ID?: string;
+  BITABLE_INTEL_GRANTS_TABLE_ID?: string;
   GITHUB_TOKEN?: string;
   GITHUB_REPO?: string;
 }
