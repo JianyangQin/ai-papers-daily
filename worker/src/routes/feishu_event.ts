@@ -16,6 +16,7 @@ import {
   slugifyInterestId,
 } from "../types.js";
 import { submitPaperRequest } from "./papers.js";
+import { handleIntelBotCommand } from "../intel/feishu_intel_card.js";
 
 function stripMentions(raw: string): string {
   return raw
@@ -92,6 +93,10 @@ export function createFeishuEventRouter(options: AppOptions = {}): Hono<{ Bindin
     const feishu = new FeishuClient(c.env, fetchImpl);
 
     const handleCommand = async () => {
+      if (await handleIntelBotCommand(cmd, messageId, c.env.DB, c.env, feishu)) {
+        return;
+      }
+
       if (cmd.startsWith("/add ")) {
         const target = cmd.slice(5).trim();
         try {

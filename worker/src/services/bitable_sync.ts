@@ -1,5 +1,9 @@
 import { queryPapersWithStats } from "../routes/papers.js";
 import {
+  type IntelBitableSyncCounts,
+  syncIntelBitableTables,
+} from "../intel/bitable_intel.js";
+import {
   type Env,
   type InterestRow,
   type TrackedEntityRow,
@@ -257,6 +261,7 @@ export async function syncBitableAll(
   users: SyncCounts;
   interests: SyncCounts;
   watchlist: SyncCounts;
+  intel?: IntelBitableSyncCounts;
 }> {
   const empty = (): SyncCounts => ({ created: 0, updated: 0, pulled: 0 });
   const result = {
@@ -690,5 +695,10 @@ export async function syncBitableAll(
     );
   }
 
-  return result;
+  let intel: IntelBitableSyncCounts | undefined;
+  if (env.BITABLE_INTEL_SOURCES_TABLE_ID || env.BITABLE_INTEL_GRANTS_TABLE_ID) {
+    intel = await syncIntelBitableTables(db, env, feishu);
+  }
+
+  return intel ? { ...result, intel } : result;
 }
