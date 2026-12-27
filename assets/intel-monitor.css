@@ -1,0 +1,190 @@
+/* Research Intelligence Network — compact multi-panel monitor styling (works in light & slate dark modes) */
+.intel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 10px;
+  background: var(--md-code-bg-color);
+  border: 1px solid rgba(128, 128, 160, 0.22);
+}
+
+.intel-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  font-size: 0.78rem;
+}
+
+.intel-kpi strong {
+  font-size: 1rem;
+  margin-left: 0.25rem;
+  color: var(--md-primary-fg-color);
+}
+
+.intel-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  align-items: center;
+}
+
+.intel-chip {
+  border: 1px solid rgba(128, 128, 160, 0.3);
+  background: transparent;
+  color: var(--md-default-fg-color);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.intel-chip.active {
+  background: var(--md-primary-fg-color);
+  color: #fff;
+  border-color: var(--md-primary-fg-color);
+}
+
+.intel-search {
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 160, 0.35);
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  font-size: 0.75rem;
+  min-width: 200px;
+}
+
+.intel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 1rem;
+}
+
+.intel-panel {
+  border: 1px solid rgba(128, 128, 160, 0.22);
+  border-radius: 10px;
+  background: var(--md-default-bg-color);
+  display: flex;
+  flex-direction: column;
+  max-height: 680px;
+}
+
+.intel-panel-head {
+  padding: 0.65rem 0.9rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  border-bottom: 1px solid rgba(128, 128, 160, 0.18);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--md-code-bg-color);
+  border-radius: 10px 10px 0 0;
+}
+
+.intel-panel-body {
+  padding: 0.6rem 0.85rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.intel-card {
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 160, 0.18);
+  background: rgba(128, 128, 160, 0.04);
+}
+
+.intel-card-title {
+  font-weight: 600;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  margin-bottom: 0.28rem;
+}
+
+.intel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.7rem;
+  opacity: 0.85;
+  margin-bottom: 0.32rem;
+}
+
+.intel-badge {
+  display: inline-block;
+  padding: 0.08rem 0.42rem;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--md-primary-fg-color);
+}
+
+.intel-badge.urgent {
+  background: rgba(239, 68, 68, 0.16);
+  color: #dc2626;
+}
+
+.intel-badge.ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+}
+
+.intel-summary {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  margin: 0.25rem 0;
+}
+
+.intel-takeaway {
+  font-size: 0.73rem;
+  padding: 0.3rem 0.5rem;
+  border-left: 3px solid var(--md-primary-fg-color);
+  background: rgba(99, 102, 241, 0.07);
+  margin-top: 0.3rem;
+}
+
+.intel-papers-details {
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+}
+
+.intel-papers-details ul {
+  margin: 0.25rem 0 0 1rem;
+  padding: 0;
+}
+
+.intel-health-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+  font-size: 0.7rem;
+}
+
+.intel-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: #10b981;
+}
+
+.intel-dot.warn {
+  background: #f59e0b;
+}
+
+.intel-empty {
+  font-size: 0.78rem;
+  opacity: 0.7;
+  padding: 0.75rem 0.25rem;
+}

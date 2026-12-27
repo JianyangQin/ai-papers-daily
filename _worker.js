@@ -3127,6 +3127,420 @@ function createFeishuCardRouter(options = {}) {
   return router;
 }
 
+// src/intel/types.ts
+function safeJsonParse(raw2, fallback) {
+  if (!raw2) return fallback;
+  try {
+    return JSON.parse(raw2);
+  } catch {
+    return fallback;
+  }
+}
+function slugifySourceId(name, prefix = "src") {
+  const ascii = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (ascii.length >= 3) return ascii.slice(0, 48);
+  let hash = 2166136261;
+  for (let i = 0; i < name.length; i++) {
+    hash ^= name.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${prefix}-${(hash >>> 0).toString(16)}`;
+}
+function serializeIntelSource(row) {
+  return {
+    id: row.id,
+    category_group: row.category_group,
+    name: row.name,
+    adapter: row.adapter,
+    runtime: row.runtime,
+    channel: row.channel,
+    default_category: row.default_category,
+    target: row.target,
+    rules: safeJsonParse(row.rules_json, {}),
+    topics: safeJsonParse(row.topics_json, []),
+    weight: row.weight,
+    status: row.status,
+    source_origin: row.source_origin,
+    etag: row.etag,
+    last_cursor: row.last_cursor,
+    last_ok_at: row.last_ok_at,
+    last_error: row.last_error,
+    health_status: row.health_status,
+    consecutive_failures: row.consecutive_failures,
+    updated_at: row.updated_at
+  };
+}
+function serializeIntelItem(row) {
+  return {
+    id: row.id,
+    url_hash: row.url_hash,
+    category: row.category,
+    sub_type: row.sub_type,
+    title_raw: row.title_raw,
+    title_zh: row.title_zh,
+    summary_zh: row.summary_zh,
+    takeaway_zh: row.takeaway_zh,
+    primary_url: row.primary_url,
+    archive_md_path: row.archive_md_path,
+    source_id: row.source_id,
+    channel: row.channel,
+    author_or_org: row.author_or_org,
+    published_at: row.published_at,
+    funder: row.funder,
+    funding_amount: row.funding_amount,
+    deadline_at: row.deadline_at,
+    eligibility: row.eligibility,
+    tracking_status: row.tracking_status,
+    topics: safeJsonParse(row.topics_json, []),
+    entities: safeJsonParse(row.entities_json, []),
+    related_paper_ids: safeJsonParse(row.related_paper_ids_json, []),
+    sources: safeJsonParse(row.sources_json, []),
+    metrics: safeJsonParse(row.metrics_json, {}),
+    score: row.score,
+    feishu_notified: Boolean(row.feishu_notified),
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
+// src/intel/repo_items.ts
+async function checkSeenUrlHashes(db, hashes) {
+  const unique = [...new Set(hashes.map((h) => h.trim()).filter(Boolean))].slice(0, 500);
+  if (unique.length === 0) return {};
+  const existing = {};
+  for (let i = 0; i < unique.length; i += 80) {
+    const chunk = unique.slice(i, i + 80);
+    const placeholders = chunk.map(() => "?").join(",");
+    const { results } = await db.prepare(`SELECT url_hash, item_id FROM intel_seen_urls WHERE url_hash IN (${placeholders})`).bind(...chunk).all();
+    for (const row of results) {
+      existing[row.url_hash] = row.item_id;
+    }
+  }
+  return existing;
+}
+function makeItemId(publishedAt, urlHash) {
+  const day = (publishedAt || (/* @__PURE__ */ new Date()).toISOString()).slice(0, 10).replace(/-/g, "");
+  return `intel_${day}_${urlHash.slice(0, 8)}`;
+}
+async function ingestIntelItems(db, items) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  let inserted = 0;
+  let merged = 0;
+  let droppedRecorded = 0;
+  const newHighGrants = [];
+  for (const item of items) {
+    if (!item.url_hash) continue;
+    if (item.dropped_only) {
+      await db.prepare(
+        "INSERT OR IGNORE INTO intel_seen_urls (url_hash, item_id, source_id, seen_at) VALUES (?, '__dropped__', ?, ?)"
+      ).bind(item.url_hash, item.source_id || "unknown", now).run();
+      droppedRecorded += 1;
+      continue;
+    }
+    if (item.merge_into_item_id) {
+      const targetRow = await db.prepare("SELECT * FROM intel_items WHERE id = ?").bind(item.merge_into_item_id).first();
+      if (targetRow) {
+        const sources = safeJsonParse(targetRow.sources_json, []);
+        if (!sources.some((s) => s.url === item.primary_url)) {
+          sources.push({
+            source_id: item.source_id,
+            name: item.source_name || item.author_or_org || item.source_id,
+            url: item.primary_url,
+            channel: item.channel,
+            published_at: item.published_at
+          });
+        }
+        const mergedScore = Math.max(targetRow.score, item.score ?? 0);
+        await db.prepare(
+          "UPDATE intel_items SET sources_json = ?, score = ?, updated_at = ? WHERE id = ?"
+        ).bind(JSON.stringify(sources), mergedScore, now, targetRow.id).run();
+        await db.prepare(
+          "INSERT OR IGNORE INTO intel_seen_urls (url_hash, item_id, source_id, seen_at) VALUES (?, ?, ?, ?)"
+        ).bind(item.url_hash, targetRow.id, item.source_id, now).run();
+        merged += 1;
+        continue;
+      }
+    }
+    const existingByHash = await db.prepare("SELECT id FROM intel_items WHERE url_hash = ?").bind(item.url_hash).first();
+    const itemId = existingByHash?.id || item.id || makeItemId(item.published_at, item.url_hash);
+    const defaultSources = item.sources && item.sources.length > 0 ? item.sources : [
+      {
+        source_id: item.source_id,
+        name: item.source_name || item.author_or_org || item.source_id,
+        url: item.primary_url,
+        channel: item.channel,
+        published_at: item.published_at
+      }
+    ];
+    await db.prepare(
+      `INSERT INTO intel_items (
+           id, url_hash, category, sub_type, title_raw, title_zh, summary_zh, takeaway_zh,
+           primary_url, archive_md_path, source_id, channel, author_or_org, published_at,
+           funder, funding_amount, deadline_at, eligibility,
+           topics_json, entities_json, related_paper_ids_json, sources_json, metrics_json,
+           score, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(url_hash) DO UPDATE SET
+           title_zh = excluded.title_zh,
+           summary_zh = excluded.summary_zh,
+           takeaway_zh = excluded.takeaway_zh,
+           archive_md_path = COALESCE(excluded.archive_md_path, intel_items.archive_md_path),
+           funder = COALESCE(excluded.funder, intel_items.funder),
+           funding_amount = COALESCE(excluded.funding_amount, intel_items.funding_amount),
+           deadline_at = COALESCE(excluded.deadline_at, intel_items.deadline_at),
+           eligibility = COALESCE(excluded.eligibility, intel_items.eligibility),
+           topics_json = excluded.topics_json,
+           entities_json = excluded.entities_json,
+           related_paper_ids_json = excluded.related_paper_ids_json,
+           metrics_json = excluded.metrics_json,
+           score = MAX(intel_items.score, excluded.score),
+           updated_at = excluded.updated_at`
+    ).bind(
+      itemId,
+      item.url_hash,
+      item.category,
+      item.sub_type || "",
+      item.title_raw,
+      item.title_zh,
+      item.summary_zh,
+      item.takeaway_zh || "",
+      item.primary_url,
+      item.archive_md_path ?? null,
+      item.source_id,
+      item.channel,
+      item.author_or_org || "",
+      item.published_at,
+      item.funder ?? null,
+      item.funding_amount ?? null,
+      item.deadline_at ?? null,
+      item.eligibility ?? null,
+      JSON.stringify(item.topics ?? []),
+      JSON.stringify(item.entities ?? []),
+      JSON.stringify((item.related_paper_ids ?? []).slice(0, 5)),
+      JSON.stringify(defaultSources),
+      JSON.stringify(item.metrics ?? {}),
+      item.score ?? 0,
+      now,
+      now
+    ).run();
+    await db.prepare(
+      "INSERT OR IGNORE INTO intel_seen_urls (url_hash, item_id, source_id, seen_at) VALUES (?, ?, ?, ?)"
+    ).bind(item.url_hash, itemId, item.source_id, now).run();
+    if (!existingByHash) {
+      inserted += 1;
+      if (item.category === "grant" && (item.score ?? 0) >= 8) {
+        const saved = await db.prepare("SELECT * FROM intel_items WHERE id = ?").bind(itemId).first();
+        if (saved && !saved.feishu_notified) {
+          newHighGrants.push(serializeIntelItem(saved));
+        }
+      }
+    } else {
+      merged += 1;
+    }
+  }
+  return { inserted, merged, dropped_recorded: droppedRecorded, new_high_grants: newHighGrants };
+}
+async function listIntelItems(db, filter = {}) {
+  const clauses = [];
+  const binds = [];
+  if (filter.category) {
+    clauses.push("category = ?");
+    binds.push(filter.category);
+  }
+  if (filter.channel) {
+    clauses.push("channel = ?");
+    binds.push(filter.channel);
+  }
+  if (filter.tracking_status) {
+    clauses.push("tracking_status = ?");
+    binds.push(filter.tracking_status);
+  }
+  if (filter.topic) {
+    clauses.push("topics_json LIKE ?");
+    binds.push(`%${filter.topic}%`);
+  }
+  if (filter.q) {
+    clauses.push("(title_zh LIKE ? OR summary_zh LIKE ? OR funder LIKE ?)");
+    const kw = `%${filter.q}%`;
+    binds.push(kw, kw, kw);
+  }
+  if (filter.open_only) {
+    const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    clauses.push("(deadline_at IS NULL OR deadline_at >= ?)");
+    binds.push(today);
+  }
+  if (filter.days && filter.days > 0) {
+    const cutoff = new Date(Date.now() - filter.days * 864e5).toISOString();
+    clauses.push("published_at >= ?");
+    binds.push(cutoff);
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+  const orderBy = filter.category === "grant" || filter.category === "deadline" ? "ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC" : "ORDER BY published_at DESC, score DESC";
+  const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
+  const offset = Math.max(filter.offset ?? 0, 0);
+  const { results } = await db.prepare(`SELECT * FROM intel_items ${where} ${orderBy} LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all();
+  return results.map(serializeIntelItem);
+}
+async function patchIntelItem(db, id, patch) {
+  const updates = [];
+  const binds = [];
+  if (patch.tracking_status !== void 0) {
+    updates.push("tracking_status = ?");
+    binds.push(patch.tracking_status);
+  }
+  if (patch.deadline_at !== void 0) {
+    updates.push("deadline_at = ?");
+    binds.push(patch.deadline_at);
+  }
+  if (patch.score !== void 0) {
+    updates.push("score = ?");
+    binds.push(patch.score);
+  }
+  if (patch.topics !== void 0) {
+    updates.push("topics_json = ?");
+    binds.push(JSON.stringify(patch.topics));
+  }
+  if (patch.feishu_notified !== void 0) {
+    updates.push("feishu_notified = ?");
+    binds.push(patch.feishu_notified ? 1 : 0);
+  }
+  if (updates.length === 0) {
+    const cur = await db.prepare("SELECT * FROM intel_items WHERE id = ?").bind(id).first();
+    return cur ? serializeIntelItem(cur) : null;
+  }
+  updates.push("updated_at = ?");
+  binds.push((/* @__PURE__ */ new Date()).toISOString(), id);
+  await db.prepare(`UPDATE intel_items SET ${updates.join(", ")} WHERE id = ?`).bind(...binds).run();
+  const row = await db.prepare("SELECT * FROM intel_items WHERE id = ?").bind(id).first();
+  return row ? serializeIntelItem(row) : null;
+}
+async function deleteIntelItem(db, id) {
+  const res = await db.prepare("DELETE FROM intel_items WHERE id = ?").bind(id).run();
+  return Number(res.meta.changes ?? 0) > 0;
+}
+
+// src/intel/feishu_intel_card.ts
+function formatDaysLeft(deadlineAt) {
+  if (!deadlineAt) return "\u5E38\u5E74/\u672A\u6CE8\u660E";
+  const diff = Math.ceil((Date.parse(deadlineAt) - Date.now()) / 864e5);
+  if (diff < 0) return `\u5DF2\u622A\u6B62(${deadlineAt})`;
+  if (diff <= 14) return `\u{1F525} \u5269 ${diff} \u5929 (${deadlineAt})`;
+  return `\u5269 ${diff} \u5929 (${deadlineAt})`;
+}
+function buildGrantsCard(grants, siteBaseUrl, title = "\u{1F4B0} \u79D1\u7814\u9879\u76EE\u7533\u62A5\u96F7\u8FBE\uFF08\u5F00\u653E\u4E2D\uFF09") {
+  const base = siteBaseUrl.replace(/\/+$/, "");
+  const lines = grants.length > 0 ? grants.slice(0, 10).map((g, idx) => {
+    const funder = g.funder ? `[${g.funder}] ` : "";
+    const amount = g.funding_amount ? ` \xB7 \u7ECF\u8D39: ${g.funding_amount}` : "";
+    const ddl = formatDaysLeft(g.deadline_at);
+    const takeaway = g.takeaway_zh ? `
+   \u{1F4A1} ${g.takeaway_zh}` : "";
+    return `**${idx + 1}. ${funder}[${g.title_zh}](${g.primary_url})**
+   \u23F0 ${ddl}${amount}${takeaway}`;
+  }) : ["\u5F53\u524D\u6682\u65E0\u672A\u622A\u6B62\u7684\u9AD8\u5339\u914D\u516C\u5F00\u7533\u62A5\u9879\u76EE\u3002"];
+  return {
+    schema: "2.0",
+    config: { wide_screen_mode: true },
+    header: {
+      template: "wathet",
+      title: { tag: "plain_text", content: title }
+    },
+    body: {
+      elements: [
+        { tag: "markdown", content: lines.join("\n\n") },
+        ...base ? [
+          { tag: "hr" },
+          {
+            tag: "markdown",
+            content: `\u{1F310} [\u6253\u5F00\u79D1\u7814\u60C5\u62A5\u6001\u52BF\u603B\u53F0](${base}/monitor/) \xB7 \u{1F4B0} [\u9879\u76EE\u7533\u62A5\u5168\u8868](${base}/grants/)`
+          }
+        ] : []
+      ]
+    }
+  };
+}
+function buildIntelBriefCard(items, topicFilter, siteBaseUrl) {
+  const base = siteBaseUrl.replace(/\/+$/, "");
+  const headerText = topicFilter ? `\u{1F4E1} \u79D1\u7814\u60C5\u62A5\u7B80\u62A5 \xB7 \u65B9\u5411\u300C${topicFilter}\u300D` : "\u{1F4E1} \u79D1\u7814\u60C5\u62A5\u7F51 \xB7 \u8FD1 3 \u65E5\u7CBE\u9009\u98CE\u5411\u4E0E\u9700\u6C42";
+  const catIcon = {
+    grant: "\u{1F4B0}",
+    demand: "\u{1F3DB}\uFE0F",
+    policy: "\u{1F6E1}\uFE0F",
+    trend: "\u{1F4E1}",
+    deadline: "\u23F0"
+  };
+  const lines = items.length > 0 ? items.slice(0, 10).map((it, idx) => {
+    const icon = catIcon[it.category] || "\u{1F4CC}";
+    const topics = it.topics.length > 0 ? ` \`${it.topics.slice(0, 2).join(" / ")}\`` : "";
+    const srcCnt = it.sources.length > 1 ? `\uFF08${it.sources.length}\u4E2A\u4FE1\u6E90\uFF09` : "";
+    return `**${idx + 1}. ${icon} [${it.title_zh}](${it.primary_url})**${topics}${srcCnt}
+   ${it.takeaway_zh || it.summary_zh.slice(0, 120)}`;
+  }) : ["\u8FD1 3 \u5929\u6682\u65E0\u5339\u914D\u8BE5\u6761\u4EF6\u7684\u65B0\u589E\u9AD8\u5206\u60C5\u62A5\u3002"];
+  return {
+    schema: "2.0",
+    config: { wide_screen_mode: true },
+    header: {
+      template: "indigo",
+      title: { tag: "plain_text", content: headerText }
+    },
+    body: {
+      elements: [
+        { tag: "markdown", content: lines.join("\n\n") },
+        ...base ? [
+          { tag: "hr" },
+          {
+            tag: "markdown",
+            content: `\u{1F310} [\u8FDB\u5165\u60C5\u62A5\u6001\u52BF\u603B\u53F0](${base}/monitor/) \xB7 \u{1F4C4} [\u8FD4\u56DE AI Papers Daily](${base}/)`
+          }
+        ] : []
+      ]
+    }
+  };
+}
+async function notifyHighPriorityGrants(db, env, grants, fetchImpl) {
+  if (!env.FEISHU_CHAT_ID || !env.FEISHU_APP_ID || grants.length === 0) return;
+  const feishu = new FeishuClient(env, fetchImpl);
+  const card = buildGrantsCard(
+    grants,
+    env.SITE_BASE_URL,
+    `\u{1F6A8} \u53D1\u73B0 ${grants.length} \u9879\u9AD8\u5339\u914D\u516C\u5F00\u79D1\u7814\u7533\u62A5\u6307\u5357`
+  );
+  await feishu.sendCardMessage(env.FEISHU_CHAT_ID, card);
+  for (const g of grants) {
+    await patchIntelItem(db, g.id, { feishu_notified: true });
+  }
+}
+async function handleIntelBotCommand(cmd, messageId, db, env, feishu) {
+  if (cmd === "/grants" || cmd.startsWith("/grants ")) {
+    const topic = cmd.slice(7).trim();
+    const grants = await listIntelItems(db, {
+      category: "grant",
+      topic: topic || void 0,
+      open_only: true,
+      limit: 10
+    });
+    const card = buildGrantsCard(
+      grants,
+      env.SITE_BASE_URL,
+      topic ? `\u{1F4B0} \u53EF\u7533\u62A5\u9879\u76EE \xB7 ${topic}` : "\u{1F4B0} \u79D1\u7814\u9879\u76EE\u7533\u62A5\u96F7\u8FBE\uFF08\u5F00\u653E\u4E2D\uFF09"
+    );
+    await feishu.replyMessage(messageId, card, "interactive");
+    return true;
+  }
+  if (cmd === "/intel" || cmd.startsWith("/intel ")) {
+    const topic = cmd.slice(6).trim();
+    const items = await listIntelItems(db, {
+      topic: topic || void 0,
+      days: 3,
+      limit: 10
+    });
+    const card = buildIntelBriefCard(items, topic, env.SITE_BASE_URL);
+    await feishu.replyMessage(messageId, card, "interactive");
+    return true;
+  }
+  return false;
+}
+
 // src/routes/feishu_event.ts
 function stripMentions(raw2) {
   return raw2.replace(/@_user_\d+/g, "").replace(/@\S+/g, (m) => m.startsWith("@bot") ? "" : m).trim();
@@ -3179,6 +3593,9 @@ function createFeishuEventRouter(options = {}) {
     const cmd = stripMentions(rawText);
     const feishu = new FeishuClient(c.env, fetchImpl);
     const handleCommand = async () => {
+      if (await handleIntelBotCommand(cmd, messageId, c.env.DB, c.env, feishu)) {
+        return;
+      }
       if (cmd.startsWith("/add ")) {
         const target = cmd.slice(5).trim();
         try {
@@ -3908,6 +4325,794 @@ function createWatchlistRouter() {
   return router;
 }
 
+// src/intel/repo_sources.ts
+async function listIntelSources(db, filter = {}) {
+  const clauses = [];
+  const binds = [];
+  if (filter.runtime) {
+    clauses.push("runtime = ?");
+    binds.push(filter.runtime);
+  }
+  if (filter.status) {
+    clauses.push("status = ?");
+    binds.push(filter.status);
+  } else if (!filter.includeDeleted) {
+    clauses.push("status != 'deleted'");
+  }
+  if (filter.group) {
+    clauses.push("category_group = ?");
+    binds.push(filter.group);
+  }
+  if (filter.channel) {
+    clauses.push("channel = ?");
+    binds.push(filter.channel);
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+  const sql = `SELECT * FROM intel_sources ${where} ORDER BY category_group ASC, weight DESC, name ASC`;
+  const { results } = await db.prepare(sql).bind(...binds).all();
+  return results.map(serializeIntelSource);
+}
+async function getIntelSource(db, id) {
+  const row = await db.prepare("SELECT * FROM intel_sources WHERE id = ?").bind(id).first();
+  return row ? serializeIntelSource(row) : null;
+}
+async function upsertIntelSource(db, input) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const id = (input.id || "").trim() || slugifySourceId(input.name);
+  const runtime = input.runtime || "cloud";
+  const rulesJson = JSON.stringify(input.rules ?? {});
+  const topicsJson = JSON.stringify(input.topics ?? []);
+  const weight = typeof input.weight === "number" ? input.weight : 1;
+  const status = input.status || "active";
+  const origin = input.source_origin || "api";
+  await db.prepare(
+    `INSERT INTO intel_sources (
+         id, category_group, name, adapter, runtime, channel, default_category,
+         target, rules_json, topics_json, weight, status, source_origin, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         category_group = excluded.category_group,
+         name = excluded.name,
+         adapter = excluded.adapter,
+         runtime = excluded.runtime,
+         channel = excluded.channel,
+         default_category = excluded.default_category,
+         target = excluded.target,
+         rules_json = excluded.rules_json,
+         topics_json = excluded.topics_json,
+         weight = excluded.weight,
+         status = excluded.status,
+         source_origin = excluded.source_origin,
+         updated_at = excluded.updated_at`
+  ).bind(
+    id,
+    input.category_group,
+    input.name,
+    input.adapter,
+    runtime,
+    input.channel,
+    input.default_category,
+    input.target,
+    rulesJson,
+    topicsJson,
+    weight,
+    status,
+    origin,
+    now
+  ).run();
+  const saved = await getIntelSource(db, id);
+  if (!saved) throw new Error(`Failed to read back intel source: ${id}`);
+  return saved;
+}
+async function patchIntelSource(db, id, patch) {
+  const existing = await getIntelSource(db, id);
+  if (!existing) return null;
+  const updates = [];
+  const binds = [];
+  const simpleFields = [
+    ["category_group", "category_group"],
+    ["name", "name"],
+    ["adapter", "adapter"],
+    ["runtime", "runtime"],
+    ["channel", "channel"],
+    ["default_category", "default_category"],
+    ["target", "target"],
+    ["weight", "weight"],
+    ["status", "status"],
+    ["etag", "etag"],
+    ["last_cursor", "last_cursor"],
+    ["health_status", "health_status"],
+    ["last_error", "last_error"]
+  ];
+  for (const [key, col] of simpleFields) {
+    if (patch[key] !== void 0) {
+      updates.push(`${col} = ?`);
+      binds.push(patch[key]);
+    }
+  }
+  if (patch.rules !== void 0) {
+    updates.push("rules_json = ?");
+    binds.push(JSON.stringify(patch.rules));
+  }
+  if (patch.topics !== void 0) {
+    updates.push("topics_json = ?");
+    binds.push(JSON.stringify(patch.topics));
+  }
+  if (updates.length === 0) return existing;
+  updates.push("updated_at = ?");
+  binds.push((/* @__PURE__ */ new Date()).toISOString());
+  binds.push(id);
+  await db.prepare(`UPDATE intel_sources SET ${updates.join(", ")} WHERE id = ?`).bind(...binds).run();
+  return getIntelSource(db, id);
+}
+async function deleteIntelSource(db, id, hard = false) {
+  if (hard) {
+    const res2 = await db.prepare("DELETE FROM intel_sources WHERE id = ?").bind(id).run();
+    return Number(res2.meta.changes ?? 0) > 0;
+  }
+  const res = await db.prepare("UPDATE intel_sources SET status = 'deleted', updated_at = ? WHERE id = ?").bind((/* @__PURE__ */ new Date()).toISOString(), id).run();
+  return Number(res.meta.changes ?? 0) > 0;
+}
+async function applySourceRunReports(db, reports) {
+  if (!reports || reports.length === 0) return 0;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  let updated = 0;
+  for (const r of reports) {
+    if (!r.source_id) continue;
+    if (r.ok) {
+      const res = await db.prepare(
+        `UPDATE intel_sources
+           SET last_ok_at = ?,
+               last_error = NULL,
+               health_status = ?,
+               consecutive_failures = 0,
+               etag = COALESCE(?, etag),
+               last_cursor = COALESCE(?, last_cursor),
+               updated_at = ?
+           WHERE id = ?`
+      ).bind(
+        now,
+        r.health_status || "ok",
+        r.etag ?? null,
+        r.last_cursor ?? null,
+        now,
+        r.source_id
+      ).run();
+      if (Number(res.meta.changes ?? 0) > 0) updated += 1;
+    } else {
+      const health = r.health_status || "warn";
+      const res = await db.prepare(
+        `UPDATE intel_sources
+           SET last_error = ?,
+               health_status = ?,
+               consecutive_failures = consecutive_failures + 1,
+               updated_at = ?
+           WHERE id = ?`
+      ).bind((r.error || "Unknown fetch error").slice(0, 500), health, now, r.source_id).run();
+      if (Number(res.meta.changes ?? 0) > 0) updated += 1;
+    }
+  }
+  return updated;
+}
+
+// src/intel/bitable_intel.ts
+var VALID_ADAPTERS = /* @__PURE__ */ new Set([
+  "rss",
+  "html_list",
+  "chaspark",
+  "ccf_ddl",
+  "web_search",
+  "twitter",
+  "xhs"
+]);
+var VALID_CATEGORIES = /* @__PURE__ */ new Set(["grant", "demand", "trend", "policy", "deadline"]);
+var VALID_STATUSES3 = /* @__PURE__ */ new Set(["active", "paused", "deleted"]);
+var VALID_TRACKING = /* @__PURE__ */ new Set([
+  "unreviewed",
+  "interested",
+  "applying",
+  "submitted",
+  "ignored"
+]);
+var HEALTH_LABEL = {
+  idle: "\u5F85\u8FD0\u884C",
+  ok: "\u6B63\u5E38",
+  warn: "\u8FDE\u7EED\u5931\u8D25\u544A\u8B66",
+  blocked_robots: "robots\u8DF3\u8FC7",
+  auth_needed: "\u5F85\u767B\u5F55\u5237\u65B0"
+};
+var TRACKING_TO_ZH = {
+  unreviewed: "\u672A\u8BC4\u4F30",
+  interested: "\u5173\u6CE8\u4E2D",
+  applying: "\u62DF\u7533\u62A5",
+  submitted: "\u5DF2\u63D0\u4EA4",
+  ignored: "\u5FFD\u7565"
+};
+var ZH_TO_TRACKING = {
+  \u672A\u8BC4\u4F30: "unreviewed",
+  \u5173\u6CE8\u4E2D: "interested",
+  \u62DF\u7533\u62A5: "applying",
+  \u5DF2\u63D0\u4EA4: "submitted",
+  \u5FFD\u7565: "ignored",
+  unreviewed: "unreviewed",
+  interested: "interested",
+  applying: "applying",
+  submitted: "submitted",
+  ignored: "ignored"
+};
+function fieldText(val) {
+  if (val === null || val === void 0) return "";
+  if (typeof val === "string") return val.trim();
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (Array.isArray(val)) {
+    return val.map((v) => typeof v === "object" && v && "text" in v ? String(v.text ?? "") : String(v)).join(",").trim();
+  }
+  if (typeof val === "object" && "link" in val) {
+    return String(val.link ?? "").trim();
+  }
+  return "";
+}
+async function listAllBitableRecords(feishu, appToken, tableId) {
+  const records = [];
+  let pageToken = "";
+  while (true) {
+    const q = pageToken ? `?page_size=500&page_token=${encodeURIComponent(pageToken)}` : "?page_size=500";
+    const data = await feishu.bitableRequest(
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records${q}`
+    );
+    records.push(...data.items ?? []);
+    if (!data.has_more || !data.page_token) break;
+    pageToken = data.page_token;
+  }
+  return records;
+}
+async function batchUpsertIntelRows(db, feishu, appToken, tableId, entityType, rows, counts) {
+  if (rows.length === 0) return;
+  const toCreate = rows.filter((r) => !r.recordId);
+  const toUpdate = rows.filter((r) => Boolean(r.recordId));
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  for (let i = 0; i < toUpdate.length; i += 100) {
+    const chunk = toUpdate.slice(i, i + 100);
+    await feishu.bitableRequest(
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_update`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          records: chunk.map((c) => ({ record_id: c.recordId, fields: c.fields }))
+        })
+      }
+    );
+    counts.updated += chunk.length;
+    await db.batch(
+      chunk.map(
+        (c) => db.prepare(
+          `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+               bitable_record_id = excluded.bitable_record_id,
+               last_synced_at = excluded.last_synced_at`
+        ).bind(entityType, c.entityId, c.recordId, now)
+      )
+    );
+  }
+  for (let i = 0; i < toCreate.length; i += 100) {
+    const chunk = toCreate.slice(i, i + 100);
+    const resp = await feishu.bitableRequest(
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_create`,
+      {
+        method: "POST",
+        body: JSON.stringify({ records: chunk.map((c) => ({ fields: c.fields })) })
+      }
+    );
+    const createdRecs = resp.records ?? [];
+    const stmts = [];
+    for (let j = 0; j < chunk.length; j++) {
+      const rid = createdRecs[j]?.record_id;
+      if (rid) {
+        stmts.push(
+          db.prepare(
+            `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+                 bitable_record_id = excluded.bitable_record_id,
+                 last_synced_at = excluded.last_synced_at`
+          ).bind(entityType, chunk[j].entityId, rid, now)
+        );
+      }
+      counts.created += 1;
+    }
+    if (stmts.length > 0) await db.batch(stmts);
+  }
+}
+function parseTopicsList(raw2) {
+  return raw2.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean);
+}
+async function syncIntelBitableTables(db, env, feishu) {
+  const counts = {
+    sources: { created: 0, updated: 0, pulled: 0 },
+    grants: { created: 0, updated: 0, pulled: 0 }
+  };
+  const appToken = env.FEISHU_BITABLE_APP_TOKEN;
+  if (!appToken) return counts;
+  if (env.BITABLE_INTEL_SOURCES_TABLE_ID) {
+    const tableId = env.BITABLE_INTEL_SOURCES_TABLE_ID;
+    const remoteRecords = await listAllBitableRecords(feishu, appToken, tableId);
+    const localSources = await listIntelSources(db, { includeDeleted: true });
+    const localMap = new Map(localSources.map((s) => [s.id, s]));
+    const remoteById = /* @__PURE__ */ new Map();
+    for (const rec of remoteRecords) {
+      const name = fieldText(rec.fields["\u76D1\u63A7\u6E90\u540D\u79F0"]);
+      const target = fieldText(rec.fields["\u76EE\u6807\u5730\u5740\u6216\u8D26\u53F7\u6216\u5173\u952E\u8BCD"]);
+      if (!name || !target) continue;
+      const id = fieldText(rec.fields["\u6E90ID"]) || slugifySourceId(name);
+      remoteById.set(id, rec);
+      const rawAdapter = fieldText(rec.fields["\u9002\u914D\u5668"]);
+      const adapter = VALID_ADAPTERS.has(rawAdapter) ? rawAdapter : "rss";
+      const rawCat = fieldText(rec.fields["\u9ED8\u8BA4\u60C5\u62A5\u7C7B\u522B"]);
+      const defaultCategory = VALID_CATEGORIES.has(rawCat) ? rawCat : "trend";
+      const runtime = fieldText(rec.fields["\u8FD0\u884C\u901A\u9053"]) === "local" ? "local" : "cloud";
+      const rawStatus = fieldText(rec.fields["\u72B6\u6001"]);
+      const status = VALID_STATUSES3.has(rawStatus) ? rawStatus : "active";
+      const group = fieldText(rec.fields["\u5206\u7C7B\u7EC4"]) || "4_\u5168\u7403\u5927\u5382\u4E0E\u5B9E\u9A8C\u5BA4\u535A\u5BA2";
+      const channel = fieldText(rec.fields["\u6E20\u9053"]) || (adapter === "twitter" ? "twitter" : adapter === "xhs" ? "xiaohongshu" : group.startsWith("1_") ? "gov" : group.startsWith("6_") ? "wechat" : "blog");
+      const weightVal = Number(rec.fields["\u6743\u91CD"]);
+      const weight = Number.isFinite(weightVal) && weightVal > 0 ? weightVal : 1;
+      const rules = safeJsonParse(
+        fieldText(rec.fields["\u8FC7\u6EE4\u4E0E\u89E3\u6790\u89C4\u5219JSON"]),
+        {}
+      );
+      const topics = parseTopicsList(fieldText(rec.fields["\u7ED1\u5B9A\u7814\u7A76\u65B9\u5411"]));
+      const existing = localMap.get(id);
+      const remoteChanged = !existing || existing.name !== name || existing.target !== target || existing.status !== status || existing.category_group !== group || existing.weight !== weight;
+      if (remoteChanged) {
+        const saved = await upsertIntelSource(db, {
+          id,
+          category_group: group,
+          name,
+          adapter,
+          runtime,
+          channel,
+          default_category: defaultCategory,
+          target,
+          rules,
+          topics,
+          weight,
+          status,
+          source_origin: "bitable"
+        });
+        localMap.set(id, saved);
+        counts.sources.pulled += 1;
+      }
+    }
+    const pendingSources = [];
+    for (const src of localMap.values()) {
+      if (src.status === "deleted" && !remoteById.has(src.id)) continue;
+      const remote = remoteById.get(src.id);
+      pendingSources.push({
+        entityId: src.id,
+        recordId: remote?.record_id,
+        fields: {
+          \u6E90ID: src.id,
+          \u5206\u7C7B\u7EC4: src.category_group,
+          \u76D1\u63A7\u6E90\u540D\u79F0: src.name,
+          \u9002\u914D\u5668: src.adapter,
+          \u8FD0\u884C\u901A\u9053: src.runtime,
+          \u9ED8\u8BA4\u60C5\u62A5\u7C7B\u522B: src.default_category,
+          \u76EE\u6807\u5730\u5740\u6216\u8D26\u53F7\u6216\u5173\u952E\u8BCD: src.target,
+          \u8FC7\u6EE4\u4E0E\u89E3\u6790\u89C4\u5219JSON: JSON.stringify(src.rules),
+          \u7ED1\u5B9A\u7814\u7A76\u65B9\u5411: src.topics.join(", "),
+          \u6743\u91CD: src.weight,
+          \u72B6\u6001: src.status,
+          \u6700\u8FD1\u6210\u529F\u65F6\u95F4: src.last_ok_at || "",
+          \u5065\u5EB7\u72B6\u6001: HEALTH_LABEL[src.health_status] || src.health_status
+        }
+      });
+    }
+    await batchUpsertIntelRows(
+      db,
+      feishu,
+      appToken,
+      tableId,
+      "intel_source",
+      pendingSources,
+      counts.sources
+    );
+  }
+  if (env.BITABLE_INTEL_GRANTS_TABLE_ID) {
+    const tableId = env.BITABLE_INTEL_GRANTS_TABLE_ID;
+    const remoteRecords = await listAllBitableRecords(feishu, appToken, tableId);
+    const remoteByItemId = /* @__PURE__ */ new Map();
+    for (const rec of remoteRecords) {
+      const itemId = fieldText(rec.fields["\u60C5\u62A5ID"]);
+      if (!itemId) continue;
+      remoteByItemId.set(itemId, rec);
+      const statusText = fieldText(rec.fields["\u56E2\u961F\u8DDF\u8FDB\u72B6\u6001"]);
+      const mapped = ZH_TO_TRACKING[statusText];
+      if (mapped && VALID_TRACKING.has(mapped)) {
+        const updated = await patchIntelItem(db, itemId, { tracking_status: mapped });
+        if (updated) counts.grants.pulled += 1;
+      }
+    }
+    const grants = await listIntelItems(db, { category: "grant", limit: 100 });
+    const demands = await listIntelItems(db, { category: "demand", limit: 50 });
+    const todayMs = Date.now();
+    const pendingGrants = [];
+    for (const item of [...grants, ...demands]) {
+      const daysLeft = item.deadline_at ? Math.ceil((Date.parse(item.deadline_at) - todayMs) / 864e5) : null;
+      const remote = remoteByItemId.get(item.id);
+      pendingGrants.push({
+        entityId: item.id,
+        recordId: remote?.record_id,
+        fields: {
+          \u60C5\u62A5ID: item.id,
+          \u7C7B\u522B: item.category === "grant" ? "\u9879\u76EE\u7533\u62A5" : "\u4EA7\u4E1A\u9700\u6C42/\u60AC\u8D4F",
+          \u9879\u76EE\u6807\u9898: item.title_zh,
+          \u8D44\u52A9\u6216\u53D1\u699C\u65B9: item.funder || item.author_or_org,
+          \u7ECF\u8D39\u989D\u5EA6: item.funding_amount || "",
+          \u622A\u6B62\u65E5\u671F: item.deadline_at || "",
+          \u5269\u4F59\u5929\u6570: daysLeft !== null ? String(daysLeft) : "",
+          \u5339\u914D\u65B9\u5411: item.topics.join(", "),
+          \u7ACB\u9879\u542F\u793A: item.takeaway_zh || item.summary_zh.slice(0, 140),
+          \u539F\u6587\u94FE\u63A5: item.primary_url,
+          \u56E2\u961F\u8DDF\u8FDB\u72B6\u6001: TRACKING_TO_ZH[item.tracking_status] || "\u672A\u8BC4\u4F30"
+        }
+      });
+    }
+    await batchUpsertIntelRows(
+      db,
+      feishu,
+      appToken,
+      tableId,
+      "intel_grant",
+      pendingGrants,
+      counts.grants
+    );
+  }
+  return counts;
+}
+
+// src/intel/routes_sources.ts
+var VALID_ADAPTERS2 = /* @__PURE__ */ new Set([
+  "rss",
+  "html_list",
+  "chaspark",
+  "ccf_ddl",
+  "web_search",
+  "twitter",
+  "xhs"
+]);
+var VALID_CATEGORIES2 = /* @__PURE__ */ new Set(["grant", "demand", "trend", "policy", "deadline"]);
+function validateSourceInput(item) {
+  if (!item.category_group?.trim()) return "Missing category_group";
+  if (!item.name?.trim()) return "Missing name";
+  if (!item.adapter || !VALID_ADAPTERS2.has(item.adapter)) {
+    return `Invalid adapter: ${String(item.adapter)}`;
+  }
+  if (!item.channel?.trim()) return "Missing channel";
+  if (!item.default_category || !VALID_CATEGORIES2.has(item.default_category)) {
+    return `Invalid default_category: ${String(item.default_category)}`;
+  }
+  if (!item.target?.trim()) return "Missing target";
+  return null;
+}
+function createIntelSourcesRouter() {
+  const router = new Hono3();
+  router.get("/", async (c) => {
+    const sources = await listIntelSources(c.env.DB, {
+      runtime: c.req.query("runtime") || void 0,
+      status: c.req.query("status") || void 0,
+      group: c.req.query("group") || void 0,
+      channel: c.req.query("channel") || void 0,
+      includeDeleted: c.req.query("include_deleted") === "true"
+    });
+    return c.json({ sources });
+  });
+  router.get("/:id", async (c) => {
+    const source = await getIntelSource(c.env.DB, c.req.param("id"));
+    if (!source) return c.json({ error: "Intel source not found" }, 404);
+    return c.json({ source });
+  });
+  router.post("/", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if ("sources" in body && Array.isArray(body.sources)) {
+      let upserted = 0;
+      for (const item of body.sources) {
+        const err2 = validateSourceInput(item);
+        if (err2) return c.json({ error: `${err2} (name=${item.name ?? ""})` }, 400);
+        await upsertIntelSource(c.env.DB, item);
+        upserted += 1;
+      }
+      return c.json({ upserted }, 201);
+    }
+    const single = body;
+    const err = validateSourceInput(single);
+    if (err) return c.json({ error: err }, 400);
+    const saved = await upsertIntelSource(c.env.DB, single);
+    return c.json({ source: saved }, 201);
+  });
+  router.patch("/:id", async (c) => {
+    let patch;
+    try {
+      patch = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if (patch.adapter && !VALID_ADAPTERS2.has(patch.adapter)) {
+      return c.json({ error: `Invalid adapter: ${patch.adapter}` }, 400);
+    }
+    if (patch.default_category && !VALID_CATEGORIES2.has(patch.default_category)) {
+      return c.json({ error: `Invalid default_category: ${patch.default_category}` }, 400);
+    }
+    const updated = await patchIntelSource(c.env.DB, c.req.param("id"), patch);
+    if (!updated) return c.json({ error: "Intel source not found" }, 404);
+    return c.json({ source: updated });
+  });
+  router.delete("/:id", async (c) => {
+    const hard = c.req.query("hard") === "true";
+    const id = c.req.param("id");
+    const ok = await deleteIntelSource(c.env.DB, id, hard);
+    if (!ok) return c.json({ error: "Intel source not found" }, 404);
+    return c.json({ deleted: true, id, hard });
+  });
+  return router;
+}
+
+// src/intel/routes_items.ts
+var VALID_TRACKING_STATUSES = /* @__PURE__ */ new Set([
+  "unreviewed",
+  "interested",
+  "applying",
+  "submitted",
+  "ignored"
+]);
+function createIntelItemsRouter(options = {}) {
+  const router = new Hono3();
+  router.route("/sources", createIntelSourcesRouter());
+  router.post("/sync/bitable", async (c) => {
+    try {
+      const feishu = new FeishuClient(c.env, options.fetchImpl);
+      const counts = await syncIntelBitableTables(c.env.DB, c.env, feishu);
+      return c.json(counts);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    }
+  });
+  router.post("/check-hashes", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if (!Array.isArray(body.url_hashes)) {
+      return c.json({ error: "url_hashes must be an array" }, 400);
+    }
+    const existing = await checkSeenUrlHashes(c.env.DB, body.url_hashes);
+    return c.json({ existing });
+  });
+  router.post("/ingest", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    const items = Array.isArray(body.items) ? body.items : [];
+    const reports = Array.isArray(body.source_statuses) ? body.source_statuses : [];
+    const ingestRes = await ingestIntelItems(c.env.DB, items);
+    const sourcesUpdated = await applySourceRunReports(c.env.DB, reports);
+    if (body.notify_feishu !== false && ingestRes.new_high_grants.length > 0 && options.onNewHighGrants) {
+      try {
+        await options.onNewHighGrants(
+          c.env.DB,
+          c.env,
+          ingestRes.new_high_grants,
+          options.fetchImpl
+        );
+      } catch {
+      }
+    }
+    return c.json({
+      inserted: ingestRes.inserted,
+      merged: ingestRes.merged,
+      dropped_recorded: ingestRes.dropped_recorded,
+      sources_updated: sourcesUpdated,
+      notified_grants: ingestRes.new_high_grants.length
+    });
+  });
+  router.get("/items", async (c) => {
+    const limitRaw = Number(c.req.query("limit") || 50);
+    const offsetRaw = Number(c.req.query("offset") || 0);
+    const daysRaw = c.req.query("days") ? Number(c.req.query("days")) : void 0;
+    const items = await listIntelItems(c.env.DB, {
+      category: c.req.query("category") || void 0,
+      channel: c.req.query("channel") || void 0,
+      topic: c.req.query("topic") || void 0,
+      tracking_status: c.req.query("tracking_status") || void 0,
+      q: c.req.query("q") || void 0,
+      open_only: c.req.query("open_only") === "true",
+      days: Number.isFinite(daysRaw) ? daysRaw : void 0,
+      limit: Number.isFinite(limitRaw) ? limitRaw : 50,
+      offset: Number.isFinite(offsetRaw) ? offsetRaw : 0
+    });
+    return c.json({ items });
+  });
+  router.patch("/items/:id", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if (body.tracking_status && !VALID_TRACKING_STATUSES.has(body.tracking_status)) {
+      return c.json({ error: `Invalid tracking_status: ${body.tracking_status}` }, 400);
+    }
+    const updated = await patchIntelItem(c.env.DB, c.req.param("id"), body);
+    if (!updated) return c.json({ error: "Intel item not found" }, 404);
+    return c.json({ item: updated });
+  });
+  router.delete("/items/:id", async (c) => {
+    const id = c.req.param("id");
+    const ok = await deleteIntelItem(c.env.DB, id);
+    if (!ok) return c.json({ error: "Intel item not found" }, 404);
+    return c.json({ deleted: true, id });
+  });
+  return router;
+}
+
+// src/intel/snapshot.ts
+async function buildIntelSnapshot(db) {
+  const now = /* @__PURE__ */ new Date();
+  const todayStr = now.toISOString().slice(0, 10);
+  const minus7d = new Date(now.getTime() - 7 * 864e5).toISOString().slice(0, 10);
+  const plus14d = new Date(now.getTime() + 14 * 864e5).toISOString().slice(0, 10);
+  const plus120d = new Date(now.getTime() + 120 * 864e5).toISOString().slice(0, 10);
+  const minus14dIso = new Date(now.getTime() - 14 * 864e5).toISOString();
+  const minus30dIso = new Date(now.getTime() - 30 * 864e5).toISOString();
+  const todayStartIso = `${todayStr}T00:00:00`;
+  const [grantsRes, demandsRes, trendsRes, deadlinesRes, sourcesRes, papers14dRes, todayCntRow] = await Promise.all([
+    db.prepare(
+      `SELECT * FROM intel_items
+           WHERE category = 'grant' AND (deadline_at IS NULL OR deadline_at >= ?)
+           ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC
+           LIMIT 40`
+    ).bind(minus7d).all(),
+    db.prepare(
+      `SELECT * FROM intel_items
+           WHERE category IN ('demand', 'policy') AND published_at >= ?
+           ORDER BY score DESC, published_at DESC
+           LIMIT 40`
+    ).bind(minus30dIso).all(),
+    db.prepare(
+      `SELECT * FROM intel_items
+           WHERE category = 'trend' AND published_at >= ?
+           ORDER BY published_at DESC, score DESC
+           LIMIT 60`
+    ).bind(minus14dIso).all(),
+    db.prepare(
+      `SELECT * FROM intel_items
+           WHERE category = 'deadline' AND deadline_at >= ? AND deadline_at <= ?
+           ORDER BY deadline_at ASC
+           LIMIT 30`
+    ).bind(todayStr, plus120d).all(),
+    db.prepare("SELECT * FROM intel_sources WHERE status = 'active'").all(),
+    db.prepare("SELECT topic FROM papers WHERE published_date >= ?").bind(minus14dIso.slice(0, 10)).all(),
+    db.prepare("SELECT COUNT(*) AS cnt FROM intel_items WHERE created_at >= ?").bind(todayStartIso).first()
+  ]);
+  const grants = grantsRes.results.map(serializeIntelItem);
+  const demands = demandsRes.results.map(serializeIntelItem);
+  const trends = trendsRes.results.map(serializeIntelItem);
+  const deadlines = deadlinesRes.results.map(serializeIntelItem);
+  const openGrants = grants.filter((g) => !g.deadline_at || g.deadline_at >= todayStr);
+  const closingSoon = openGrants.filter(
+    (g) => Boolean(g.deadline_at) && g.deadline_at <= plus14d
+  );
+  const groupMap = /* @__PURE__ */ new Map();
+  let healthySources = 0;
+  for (const s of sourcesRes.results) {
+    const g = groupMap.get(s.category_group) ?? {
+      total: 0,
+      healthy: 0,
+      warn: 0,
+      last_ok_at: null
+    };
+    g.total += 1;
+    if (s.health_status === "ok" || s.health_status === "idle") {
+      g.healthy += 1;
+      healthySources += 1;
+    } else {
+      g.warn += 1;
+    }
+    if (s.last_ok_at && (!g.last_ok_at || s.last_ok_at > g.last_ok_at)) {
+      g.last_ok_at = s.last_ok_at;
+    }
+    groupMap.set(s.category_group, g);
+  }
+  const pulseMap = /* @__PURE__ */ new Map();
+  const ensureTopic = (topic) => {
+    const cur = pulseMap.get(topic) ?? {
+      papers_count: 0,
+      trends_count: 0,
+      grants_demands_count: 0
+    };
+    pulseMap.set(topic, cur);
+    return cur;
+  };
+  for (const p of papers14dRes.results) {
+    if (p.topic) ensureTopic(p.topic).papers_count += 1;
+  }
+  for (const t of trends) {
+    for (const topic of t.topics) ensureTopic(topic).trends_count += 1;
+  }
+  for (const gd of [...grants, ...demands]) {
+    for (const topic of gd.topics) ensureTopic(topic).grants_demands_count += 1;
+  }
+  const topicPulse = [...pulseMap.entries()].map(([topic, counts]) => ({ topic, ...counts })).sort(
+    (a, b) => b.grants_demands_count * 3 + b.trends_count * 2 + b.papers_count - (a.grants_demands_count * 3 + a.trends_count * 2 + a.papers_count)
+  ).slice(0, 15);
+  const paperIds = /* @__PURE__ */ new Set();
+  for (const it of [...grants, ...demands, ...trends]) {
+    for (const pid of it.related_paper_ids) paperIds.add(pid);
+  }
+  const relatedPapersMap = {};
+  const idList = [...paperIds].slice(0, 100);
+  if (idList.length > 0) {
+    const ph = idList.map(() => "?").join(",");
+    const { results: paperRows } = await db.prepare(
+      `SELECT paper_id, title_zh, topic, published_date, site_url FROM papers WHERE paper_id IN (${ph})`
+    ).bind(...idList).all();
+    for (const pr of paperRows) {
+      relatedPapersMap[pr.paper_id] = {
+        title_zh: pr.title_zh,
+        topic: pr.topic,
+        published_date: pr.published_date,
+        site_url: pr.site_url
+      };
+    }
+  }
+  return {
+    generated_at: now.toISOString(),
+    summary: {
+      open_grants_count: openGrants.length,
+      closing_soon_count: closingSoon.length,
+      today_new_count: Number(todayCntRow?.cnt ?? 0),
+      active_sources_count: sourcesRes.results.length,
+      healthy_sources_count: healthySources
+    },
+    grants,
+    demands,
+    trends,
+    deadlines,
+    topic_pulse: topicPulse,
+    related_papers_map: relatedPapersMap,
+    source_health_by_group: [...groupMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category_group, v]) => ({ category_group, ...v }))
+  };
+}
+
+// src/intel/routes_public.ts
+function createIntelPublicRouter() {
+  const router = new Hono3();
+  router.get("/snapshot", async (c) => {
+    const snapshot = await buildIntelSnapshot(c.env.DB);
+    const origin = c.env.SITE_BASE_URL ? new URL(c.env.SITE_BASE_URL).origin : "*";
+    c.header("Access-Control-Allow-Origin", origin);
+    c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+    return c.json(snapshot);
+  });
+  router.options("/snapshot", (c) => {
+    const origin = c.env.SITE_BASE_URL ? new URL(c.env.SITE_BASE_URL).origin : "*";
+    c.header("Access-Control-Allow-Origin", origin);
+    c.header("Access-Control-Allow-Methods", "GET, OPTIONS");
+    return c.body(null, 204);
+  });
+  return router;
+}
+
 // src/services/bitable_sync.ts
 var BATCH_SIZE = 100;
 var MAX_LINKED_RECORDS = 500;
@@ -4409,7 +5614,11 @@ async function syncBitableAll(db, env, feishu) {
       result.interests
     );
   }
-  return result;
+  let intel;
+  if (env.BITABLE_INTEL_SOURCES_TABLE_ID || env.BITABLE_INTEL_GRANTS_TABLE_ID) {
+    intel = await syncIntelBitableTables(db, env, feishu);
+  }
+  return intel ? { ...result, intel } : result;
 }
 
 // src/index.ts
@@ -4418,6 +5627,7 @@ function createApp(options = {}) {
   const fetchImpl = options.fetchImpl;
   app2.get("/health", (c) => c.json({ ok: true }));
   app2.route("/", createRedirectRouter(options));
+  app2.route("/public/intel", createIntelPublicRouter());
   app2.route("/feishu/card", createFeishuCardRouter(options));
   app2.route("/feishu/event", createFeishuEventRouter(options));
   app2.use("/api/*", requireBearerAuth);
@@ -4427,6 +5637,10 @@ function createApp(options = {}) {
   app2.route("/api/candidates", createCandidatesRouter(options));
   app2.route("/api/papers", createPapersRouter(options));
   app2.route("/api/stats", createStatsRouter());
+  app2.route(
+    "/api/intel",
+    createIntelItemsRouter({ ...options, onNewHighGrants: notifyHighPriorityGrants })
+  );
   app2.post("/api/sync/bitable", async (c) => {
     try {
       const feishu = new FeishuClient(c.env, fetchImpl);
@@ -4474,7 +5688,7 @@ var src_default = {
 
 // src/pages_entry.ts
 var app = createApp();
-var DYNAMIC_PREFIXES = ["/health", "/r/", "/oauth/", "/feishu/", "/api/"];
+var DYNAMIC_PREFIXES = ["/health", "/r/", "/oauth/", "/feishu/", "/api/", "/public/"];
 var pages_entry_default = {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
