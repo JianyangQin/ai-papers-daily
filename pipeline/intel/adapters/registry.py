@@ -6,6 +6,8 @@ from pipeline.intel.adapters.chaspark_adapter import ChasparkAdapter
 from pipeline.intel.adapters.html_list_adapter import HtmlListAdapter
 from pipeline.intel.adapters.rss_adapter import RssAdapter
 from pipeline.intel.adapters.search_adapter import SearchAdapter
+from pipeline.intel.adapters.twitter_adapter import TwitterAdapter
+from pipeline.intel.adapters.xhs_adapter import XhsAdapter
 
 _ADAPTERS: dict[str, BaseAdapter] = {
     "rss": RssAdapter(),
@@ -13,6 +15,8 @@ _ADAPTERS: dict[str, BaseAdapter] = {
     "chaspark": ChasparkAdapter(),
     "ccf_ddl": CcfDdlAdapter(),
     "web_search": SearchAdapter(),
+    "twitter": TwitterAdapter(),
+    "xhs": XhsAdapter(),
 }
 
 
