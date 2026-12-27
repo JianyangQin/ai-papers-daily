@@ -6,7 +6,7 @@ interface PagesEnv extends Env {
 }
 
 const app = createApp();
-const DYNAMIC_PREFIXES = ["/health", "/r/", "/oauth/", "/feishu/", "/api/"];
+const DYNAMIC_PREFIXES = ["/health", "/r/", "/oauth/", "/feishu/", "/api/", "/public/"];
 
 export default {
   async fetch(request: Request, env: PagesEnv, ctx: ExecutionContext): Promise<Response> {

@@ -121,7 +121,12 @@ describe("Research Intel Network: Bitable 2-way Sync & Feishu Bot Commands", () 
         );
       }
       pushedRecords.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      return new Response(JSON.stringify({ code: 0, data: { record: { record_id: "rec_created" } } }));
+      return new Response(
+        JSON.stringify({
+          code: 0,
+          data: { records: [{ record_id: "rec_created_1" }] },
+        })
+      );
     };
 
     const feishu = new FeishuClient(env, mockFetch);

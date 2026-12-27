@@ -1,5 +1,7 @@
 import { Hono } from "hono";
+import { FeishuClient } from "../services/feishu_api.js";
 import type { AppOptions, Env } from "../types.js";
+import { syncIntelBitableTables } from "./bitable_intel.js";
 import {
   checkSeenUrlHashes,
   deleteIntelItem,
@@ -8,6 +10,7 @@ import {
   patchIntelItem,
 } from "./repo_items.js";
 import { applySourceRunReports } from "./repo_sources.js";
+import { createIntelSourcesRouter } from "./routes_sources.js";
 import type { IntelIngestItemInput, SourceRunReport } from "./types.js";
 
 const VALID_TRACKING_STATUSES = new Set([
@@ -31,6 +34,18 @@ export function createIntelItemsRouter(
   options: IntelItemsRouterOptions = {}
 ): Hono<{ Bindings: Env }> {
   const router = new Hono<{ Bindings: Env }>();
+
+  router.route("/sources", createIntelSourcesRouter());
+
+  router.post("/sync/bitable", async (c) => {
+    try {
+      const feishu = new FeishuClient(c.env, options.fetchImpl);
+      const counts = await syncIntelBitableTables(c.env.DB, c.env, feishu);
+      return c.json(counts);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    }
+  });
 
   router.post("/check-hashes", async (c) => {
     let body: { url_hashes?: string[] };

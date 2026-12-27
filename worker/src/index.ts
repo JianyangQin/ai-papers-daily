@@ -10,7 +10,6 @@ import { createStatsRouter } from "./routes/stats.js";
 import { createWatchlistRouter } from "./routes/watchlist.js";
 import { createIntelItemsRouter } from "./intel/routes_items.js";
 import { createIntelPublicRouter } from "./intel/routes_public.js";
-import { createIntelSourcesRouter } from "./intel/routes_sources.js";
 import { notifyHighPriorityGrants } from "./intel/feishu_intel_card.js";
 import { syncBitableAll } from "./services/bitable_sync.js";
 import { FeishuClient } from "./services/feishu_api.js";
@@ -40,7 +39,6 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   app.route("/api/candidates", createCandidatesRouter(options));
   app.route("/api/papers", createPapersRouter(options));
   app.route("/api/stats", createStatsRouter());
-  app.route("/api/intel/sources", createIntelSourcesRouter());
   app.route(
     "/api/intel",
     createIntelItemsRouter({ ...options, onNewHighGrants: notifyHighPriorityGrants })

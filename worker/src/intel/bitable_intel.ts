@@ -114,54 +114,83 @@ async function listAllBitableRecords(
   return records;
 }
 
-async function upsertBitableRow(
+interface PendingRow {
+  entityId: string;
+  fields: Record<string, unknown>;
+  recordId?: string;
+}
+
+async function batchUpsertIntelRows(
   db: D1Database,
   feishu: FeishuClient,
   appToken: string,
   tableId: string,
   entityType: "intel_source" | "intel_grant",
-  entityId: string,
-  fields: Record<string, unknown>,
-  existingRecordId: string | undefined,
+  rows: PendingRow[],
   counts: { created: number; updated: number }
 ): Promise<void> {
-  if (existingRecordId) {
+  if (rows.length === 0) return;
+  const toCreate = rows.filter((r) => !r.recordId);
+  const toUpdate = rows.filter((r): r is PendingRow & { recordId: string } => Boolean(r.recordId));
+  const now = new Date().toISOString();
+
+  for (let i = 0; i < toUpdate.length; i += 100) {
+    const chunk = toUpdate.slice(i, i + 100);
     await feishu.bitableRequest(
-      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/${existingRecordId}`,
-      { method: "PUT", body: JSON.stringify({ fields }) }
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_update`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          records: chunk.map((c) => ({ record_id: c.recordId, fields: c.fields })),
+        }),
+      }
     );
-    counts.updated += 1;
-    await db
-      .prepare(
-        `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(entity_type, entity_id) DO UPDATE SET
-           bitable_record_id = excluded.bitable_record_id,
-           last_synced_at = excluded.last_synced_at`
+    counts.updated += chunk.length;
+    await db.batch(
+      chunk.map((c) =>
+        db
+          .prepare(
+            `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+               bitable_record_id = excluded.bitable_record_id,
+               last_synced_at = excluded.last_synced_at`
+          )
+          .bind(entityType, c.entityId, c.recordId, now)
       )
-      .bind(entityType, entityId, existingRecordId, new Date().toISOString())
-      .run();
-    return;
+    );
   }
 
-  const created = await feishu.bitableRequest<{ record?: { record_id?: string } }>(
-    `/bitable/v1/apps/${appToken}/tables/${tableId}/records`,
-    { method: "POST", body: JSON.stringify({ fields }) }
-  );
-  const recId = created.record?.record_id;
-  if (recId) {
-    await db
-      .prepare(
-        `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(entity_type, entity_id) DO UPDATE SET
-           bitable_record_id = excluded.bitable_record_id,
-           last_synced_at = excluded.last_synced_at`
-      )
-      .bind(entityType, entityId, recId, new Date().toISOString())
-      .run();
+  for (let i = 0; i < toCreate.length; i += 100) {
+    const chunk = toCreate.slice(i, i + 100);
+    const resp = await feishu.bitableRequest<{ records?: Array<{ record_id?: string }> }>(
+      `/bitable/v1/apps/${appToken}/tables/${tableId}/records/batch_create`,
+      {
+        method: "POST",
+        body: JSON.stringify({ records: chunk.map((c) => ({ fields: c.fields })) }),
+      }
+    );
+    const createdRecs = resp.records ?? [];
+    const stmts: D1PreparedStatement[] = [];
+    for (let j = 0; j < chunk.length; j++) {
+      const rid = createdRecs[j]?.record_id;
+      if (rid) {
+        stmts.push(
+          db
+            .prepare(
+              `INSERT INTO sync_state (entity_type, entity_id, bitable_record_id, last_synced_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+                 bitable_record_id = excluded.bitable_record_id,
+                 last_synced_at = excluded.last_synced_at`
+            )
+            .bind(entityType, chunk[j].entityId, rid, now)
+        );
+      }
+      counts.created += 1;
+    }
+    if (stmts.length > 0) await db.batch(stmts);
   }
-  counts.created += 1;
 }
 
 function parseTopicsList(raw: string): string[] {
@@ -256,37 +285,40 @@ export async function syncIntelBitableTables(
       }
     }
 
-    // Push D1 sources (including read-only health & last_ok_at) back to Bitable
+    // Push D1 sources (including read-only health & last_ok_at) back to Bitable in batch
+    const pendingSources: PendingRow[] = [];
     for (const src of localMap.values()) {
       if (src.status === "deleted" && !remoteById.has(src.id)) continue;
       const remote = remoteById.get(src.id);
-      const fields: Record<string, unknown> = {
-        源ID: src.id,
-        分类组: src.category_group,
-        监控源名称: src.name,
-        适配器: src.adapter,
-        运行通道: src.runtime,
-        默认情报类别: src.default_category,
-        目标地址或账号或关键词: src.target,
-        过滤与解析规则JSON: JSON.stringify(src.rules),
-        绑定研究方向: src.topics.join(", "),
-        权重: src.weight,
-        状态: src.status,
-        最近成功时间: src.last_ok_at || "",
-        健康状态: HEALTH_LABEL[src.health_status] || src.health_status,
-      };
-      await upsertBitableRow(
-        db,
-        feishu,
-        appToken,
-        tableId,
-        "intel_source",
-        src.id,
-        fields,
-        remote?.record_id,
-        counts.sources
-      );
+      pendingSources.push({
+        entityId: src.id,
+        recordId: remote?.record_id,
+        fields: {
+          源ID: src.id,
+          分类组: src.category_group,
+          监控源名称: src.name,
+          适配器: src.adapter,
+          运行通道: src.runtime,
+          默认情报类别: src.default_category,
+          目标地址或账号或关键词: src.target,
+          过滤与解析规则JSON: JSON.stringify(src.rules),
+          绑定研究方向: src.topics.join(", "),
+          权重: src.weight,
+          状态: src.status,
+          最近成功时间: src.last_ok_at || "",
+          健康状态: HEALTH_LABEL[src.health_status] || src.health_status,
+        },
+      });
     }
+    await batchUpsertIntelRows(
+      db,
+      feishu,
+      appToken,
+      tableId,
+      "intel_source",
+      pendingSources,
+      counts.sources
+    );
   }
 
   // 2. Two-way tracking sync: 《可申报项目与需求池》
@@ -311,37 +343,40 @@ export async function syncIntelBitableTables(
     const grants = await listIntelItems(db, { category: "grant", limit: 100 });
     const demands = await listIntelItems(db, { category: "demand", limit: 50 });
     const todayMs = Date.now();
+    const pendingGrants: PendingRow[] = [];
 
     for (const item of [...grants, ...demands]) {
       const daysLeft = item.deadline_at
         ? Math.ceil((Date.parse(item.deadline_at) - todayMs) / 86400_000)
         : null;
       const remote = remoteByItemId.get(item.id);
-      const fields: Record<string, unknown> = {
-        情报ID: item.id,
-        类别: item.category === "grant" ? "项目申报" : "产业需求/悬赏",
-        项目标题: item.title_zh,
-        资助或发榜方: item.funder || item.author_or_org,
-        经费额度: item.funding_amount || "",
-        截止日期: item.deadline_at || "",
-        剩余天数: daysLeft ?? "",
-        匹配方向: item.topics.join(", "),
-        立项启示: item.takeaway_zh || item.summary_zh.slice(0, 140),
-        原文链接: item.primary_url,
-        团队跟进状态: TRACKING_TO_ZH[item.tracking_status] || "未评估",
-      };
-      await upsertBitableRow(
-        db,
-        feishu,
-        appToken,
-        tableId,
-        "intel_grant",
-        item.id,
-        fields,
-        remote?.record_id,
-        counts.grants
-      );
+      pendingGrants.push({
+        entityId: item.id,
+        recordId: remote?.record_id,
+        fields: {
+          情报ID: item.id,
+          类别: item.category === "grant" ? "项目申报" : "产业需求/悬赏",
+          项目标题: item.title_zh,
+          资助或发榜方: item.funder || item.author_or_org,
+          经费额度: item.funding_amount || "",
+          截止日期: item.deadline_at || "",
+          剩余天数: daysLeft !== null ? String(daysLeft) : "",
+          匹配方向: item.topics.join(", "),
+          立项启示: item.takeaway_zh || item.summary_zh.slice(0, 140),
+          原文链接: item.primary_url,
+          团队跟进状态: TRACKING_TO_ZH[item.tracking_status] || "未评估",
+        },
+      });
     }
+    await batchUpsertIntelRows(
+      db,
+      feishu,
+      appToken,
+      tableId,
+      "intel_grant",
+      pendingGrants,
+      counts.grants
+    );
   }
 
   return counts;
