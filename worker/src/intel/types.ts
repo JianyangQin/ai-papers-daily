@@ -5,7 +5,9 @@ export type IntelAdapter =
   | "ccf_ddl"
   | "web_search"
   | "twitter"
-  | "xhs";
+  | "xhs"
+  | "jobs_ats"
+  | "jobs_boss";
 
 export type IntelRuntime = "cloud" | "local";
 export type IntelChannel =
@@ -16,9 +18,11 @@ export type IntelChannel =
   | "twitter"
   | "xiaohongshu"
   | "github"
-  | "web";
+  | "web"
+  | "jobs";
 
-export type IntelCategory = "grant" | "demand" | "trend" | "policy" | "deadline";
+export type IntelCategory = "grant" | "talent" | "demand" | "trend" | "policy" | "deadline";
+export type IntelScope = "core" | "frontier";
 export type IntelSourceStatus = "active" | "paused" | "deleted";
 export type IntelHealthStatus = "idle" | "ok" | "warn" | "blocked_robots" | "auth_needed";
 export type IntelTrackingStatus = "unreviewed" | "interested" | "applying" | "submitted" | "ignored";
@@ -31,6 +35,7 @@ export interface IntelSourceRow {
   runtime: IntelRuntime;
   channel: IntelChannel;
   default_category: IntelCategory;
+  region: string;
   target: string;
   rules_json: string;
   topics_json: string;
@@ -54,6 +59,7 @@ export interface IntelSourceDTO {
   runtime: IntelRuntime;
   channel: IntelChannel;
   default_category: IntelCategory;
+  region: string;
   target: string;
   rules: Record<string, unknown>;
   topics: string[];
@@ -77,6 +83,7 @@ export interface IntelSourceInput {
   runtime?: IntelRuntime;
   channel: IntelChannel;
   default_category: IntelCategory;
+  region?: string;
   target: string;
   rules?: Record<string, unknown>;
   topics?: string[];
@@ -115,6 +122,8 @@ export interface IntelItemRow {
   archive_md_path: string | null;
   source_id: string;
   channel: string;
+  region: string;
+  scope: IntelScope;
   author_or_org: string;
   published_at: string;
   funder: string | null;
@@ -146,6 +155,8 @@ export interface IntelItemDTO {
   archive_md_path: string | null;
   source_id: string;
   channel: string;
+  region: string;
+  scope: IntelScope;
   author_or_org: string;
   published_at: string;
   funder: string | null;
@@ -180,6 +191,8 @@ export interface IntelIngestItemInput {
   source_id: string;
   source_name?: string;
   channel: string;
+  region?: string;
+  scope?: IntelScope;
   author_or_org?: string;
   published_at: string;
   funder?: string | null;
@@ -194,19 +207,65 @@ export interface IntelIngestItemInput {
   score?: number;
 }
 
+export interface JobPostingSample {
+  title: string;
+  location: string;
+  department: string;
+  url: string;
+  role_type: string;
+  summary_zh?: string;
+}
+
+export interface IntelJobSnapshotRow {
+  id: string;
+  snapshot_date: string;
+  org_id: string;
+  org_name: string;
+  region: string;
+  channel: string;
+  total_openings: number;
+  ai_research_openings: number;
+  role_breakdown_json: string;
+  top_jobs_json: string;
+  trend_summary_zh: string;
+  source_url: string;
+  created_at: string;
+}
+
+export interface IntelJobSnapshotDTO {
+  id: string;
+  snapshot_date: string;
+  org_id: string;
+  org_name: string;
+  region: string;
+  channel: string;
+  total_openings: number;
+  ai_research_openings: number;
+  role_breakdown: Record<string, number>;
+  top_jobs: JobPostingSample[];
+  trend_summary_zh: string;
+  source_url: string;
+  created_at: string;
+}
+
 export interface IntelSnapshotDTO {
   generated_at: string;
   summary: {
     open_grants_count: number;
+    open_talents_count: number;
     closing_soon_count: number;
     today_new_count: number;
     active_sources_count: number;
     healthy_sources_count: number;
+    total_job_openings: number;
   };
+  regions: string[];
   grants: IntelItemDTO[];
+  talents: IntelItemDTO[];
   demands: IntelItemDTO[];
   trends: IntelItemDTO[];
   deadlines: IntelItemDTO[];
+  jobs_radar: IntelJobSnapshotDTO[];
   topic_pulse: Array<{
     topic: string;
     papers_count: number;
@@ -258,6 +317,7 @@ export function serializeIntelSource(row: IntelSourceRow): IntelSourceDTO {
     runtime: row.runtime,
     channel: row.channel,
     default_category: row.default_category,
+    region: row.region || "全球",
     target: row.target,
     rules: safeJsonParse<Record<string, unknown>>(row.rules_json, {}),
     topics: safeJsonParse<string[]>(row.topics_json, []),
@@ -288,6 +348,8 @@ export function serializeIntelItem(row: IntelItemRow): IntelItemDTO {
     archive_md_path: row.archive_md_path,
     source_id: row.source_id,
     channel: row.channel,
+    region: row.region || "全球",
+    scope: (row.scope === "frontier" ? "frontier" : "core") as IntelScope,
     author_or_org: row.author_or_org,
     published_at: row.published_at,
     funder: row.funder,

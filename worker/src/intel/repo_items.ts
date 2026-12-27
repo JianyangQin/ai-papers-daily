@@ -126,15 +126,17 @@ export async function ingestIntelItems(
       .prepare(
         `INSERT INTO intel_items (
            id, url_hash, category, sub_type, title_raw, title_zh, summary_zh, takeaway_zh,
-           primary_url, archive_md_path, source_id, channel, author_or_org, published_at,
+           primary_url, archive_md_path, source_id, channel, region, scope, author_or_org, published_at,
            funder, funding_amount, deadline_at, eligibility,
            topics_json, entities_json, related_paper_ids_json, sources_json, metrics_json,
            score, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(url_hash) DO UPDATE SET
            title_zh = excluded.title_zh,
            summary_zh = excluded.summary_zh,
            takeaway_zh = excluded.takeaway_zh,
+           region = excluded.region,
+           scope = excluded.scope,
            archive_md_path = COALESCE(excluded.archive_md_path, intel_items.archive_md_path),
            funder = COALESCE(excluded.funder, intel_items.funder),
            funding_amount = COALESCE(excluded.funding_amount, intel_items.funding_amount),
@@ -160,6 +162,8 @@ export async function ingestIntelItems(
         item.archive_md_path ?? null,
         item.source_id,
         item.channel,
+        item.region || "全球",
+        item.scope || "core",
         item.author_or_org || "",
         item.published_at,
         item.funder ?? null,
@@ -331,4 +335,12 @@ export async function deleteIntelItem(db: D1Database, id: string): Promise<boole
   // Intentionally keep intel_seen_urls tombstone so removed noise is not re-ingested
   const res = await db.prepare("DELETE FROM intel_items WHERE id = ?").bind(id).run();
   return Number(res.meta.changes ?? 0) > 0;
+}
+
+export async function purgeAllIntelItems(db: D1Database, clearSeen = false): Promise<number> {
+  const res = await db.prepare("DELETE FROM intel_items").run();
+  if (clearSeen) {
+    await db.prepare("DELETE FROM intel_seen_urls").run();
+  }
+  return Number(res.meta.changes ?? 0);
 }

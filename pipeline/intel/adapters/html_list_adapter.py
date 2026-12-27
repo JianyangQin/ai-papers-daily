@@ -57,6 +57,9 @@ class HtmlListAdapter(BaseAdapter):
 
         selector = str(source.rules.get("item_selector", "a"))
         must_keywords = [str(k).lower() for k in (source.rules.get("must_keywords") or []) if str(k).strip()]
+        exclude_keywords = [
+            str(k).lower() for k in (source.rules.get("exclude_keywords") or []) if str(k).strip()
+        ]
         max_items = int(source.rules.get("max_items_per_run", 5))
         sub_type = str(source.rules.get("sub_type", ""))
         funder = source.rules.get("funder")
@@ -73,7 +76,10 @@ class HtmlListAdapter(BaseAdapter):
             uhash = url_sha1(full_url)
             if uhash in seen_hashes or uhash in seen_local:
                 continue
-            if must_keywords and not any(kw in title.lower() for kw in must_keywords):
+            low_title = title.lower()
+            if exclude_keywords and any(bad in low_title for bad in exclude_keywords):
+                continue
+            if must_keywords and not any(kw in low_title for kw in must_keywords):
                 continue
             parent_text = anchor.parent.get_text(" ", strip=True) if anchor.parent else title
             seen_local.add(uhash)
@@ -97,6 +103,7 @@ class HtmlListAdapter(BaseAdapter):
                     content=body,
                     published_at=pub_iso,
                     author_or_org=str(funder or source.name),
+                    region=source.region,
                     sub_type=sub_type,
                     source_weight=source.weight,
                     preset_topics=list(source.topics),

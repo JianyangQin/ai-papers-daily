@@ -1,4 +1,5 @@
 import type { PaperRow } from "../types.js";
+import { listLatestJobSnapshots } from "./repo_jobs.js";
 import {
   type IntelItemRow,
   type IntelSnapshotDTO,
@@ -16,66 +17,94 @@ export async function buildIntelSnapshot(db: D1Database): Promise<IntelSnapshotD
   const minus30dIso = new Date(now.getTime() - 30 * 86400_000).toISOString();
   const todayStartIso = `${todayStr}T00:00:00`;
 
-  const [grantsRes, demandsRes, trendsRes, deadlinesRes, sourcesRes, papers14dRes, todayCntRow] =
-    await Promise.all([
-      db
-        .prepare(
-          `SELECT * FROM intel_items
-           WHERE category = 'grant' AND (deadline_at IS NULL OR deadline_at >= ?)
-           ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC
-           LIMIT 40`
-        )
-        .bind(minus7d)
-        .all<IntelItemRow>(),
-      db
-        .prepare(
-          `SELECT * FROM intel_items
-           WHERE category IN ('demand', 'policy') AND published_at >= ?
-           ORDER BY score DESC, published_at DESC
-           LIMIT 40`
-        )
-        .bind(minus30dIso)
-        .all<IntelItemRow>(),
-      db
-        .prepare(
-          `SELECT * FROM intel_items
-           WHERE category = 'trend' AND published_at >= ?
-           ORDER BY published_at DESC, score DESC
-           LIMIT 60`
-        )
-        .bind(minus14dIso)
-        .all<IntelItemRow>(),
-      db
-        .prepare(
-          `SELECT * FROM intel_items
-           WHERE category = 'deadline' AND deadline_at >= ? AND deadline_at <= ?
-           ORDER BY deadline_at ASC
-           LIMIT 30`
-        )
-        .bind(todayStr, plus120d)
-        .all<IntelItemRow>(),
-      db
-        .prepare("SELECT * FROM intel_sources WHERE status = 'active'")
-        .all<IntelSourceRow>(),
-      db
-        .prepare("SELECT topic FROM papers WHERE published_date >= ?")
-        .bind(minus14dIso.slice(0, 10))
-        .all<{ topic: string }>(),
-      db
-        .prepare("SELECT COUNT(*) AS cnt FROM intel_items WHERE created_at >= ?")
-        .bind(todayStartIso)
-        .first<{ cnt: number }>(),
-    ]);
+  const [
+    grantsRes,
+    talentsRes,
+    demandsRes,
+    trendsRes,
+    deadlinesRes,
+    sourcesRes,
+    papers14dRes,
+    todayCntRow,
+    jobsRadar,
+  ] = await Promise.all([
+    db
+      .prepare(
+        `SELECT * FROM intel_items
+         WHERE category = 'grant' AND (deadline_at IS NULL OR deadline_at >= ?)
+         ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC
+         LIMIT 50`
+      )
+      .bind(minus7d)
+      .all<IntelItemRow>(),
+    db
+      .prepare(
+        `SELECT * FROM intel_items
+         WHERE category = 'talent' AND (deadline_at IS NULL OR deadline_at >= ?)
+         ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC
+         LIMIT 40`
+      )
+      .bind(minus7d)
+      .all<IntelItemRow>(),
+    db
+      .prepare(
+        `SELECT * FROM intel_items
+         WHERE category IN ('demand', 'policy') AND published_at >= ?
+         ORDER BY score DESC, published_at DESC
+         LIMIT 40`
+      )
+      .bind(minus30dIso)
+      .all<IntelItemRow>(),
+    db
+      .prepare(
+        `SELECT * FROM intel_items
+         WHERE category = 'trend' AND published_at >= ?
+         ORDER BY published_at DESC, score DESC
+         LIMIT 60`
+      )
+      .bind(minus14dIso)
+      .all<IntelItemRow>(),
+    db
+      .prepare(
+        `SELECT * FROM intel_items
+         WHERE category = 'deadline' AND deadline_at >= ? AND deadline_at <= ?
+         ORDER BY deadline_at ASC
+         LIMIT 30`
+      )
+      .bind(todayStr, plus120d)
+      .all<IntelItemRow>(),
+    db.prepare("SELECT * FROM intel_sources WHERE status = 'active'").all<IntelSourceRow>(),
+    db
+      .prepare("SELECT topic FROM papers WHERE published_date >= ?")
+      .bind(minus14dIso.slice(0, 10))
+      .all<{ topic: string }>(),
+    db
+      .prepare("SELECT COUNT(*) AS cnt FROM intel_items WHERE created_at >= ?")
+      .bind(todayStartIso)
+      .first<{ cnt: number }>(),
+    listLatestJobSnapshots(db),
+  ]);
 
   const grants = grantsRes.results.map(serializeIntelItem);
+  const talents = talentsRes.results.map(serializeIntelItem);
   const demands = demandsRes.results.map(serializeIntelItem);
   const trends = trendsRes.results.map(serializeIntelItem);
   const deadlines = deadlinesRes.results.map(serializeIntelItem);
 
   const openGrants = grants.filter((g) => !g.deadline_at || g.deadline_at >= todayStr);
-  const closingSoon = openGrants.filter(
+  const openTalents = talents.filter((t) => !t.deadline_at || t.deadline_at >= todayStr);
+  const closingSoon = [...openGrants, ...openTalents].filter(
     (g) => Boolean(g.deadline_at) && g.deadline_at! <= plus14d
   );
+  const totalJobOpenings = jobsRadar.reduce((sum, j) => sum + j.total_openings, 0);
+
+  const regionSet = new Set<string>(["国家级", "广东省", "深圳市"]);
+  for (const s of sourcesRes.results) {
+    if (s.region && s.region !== "global") regionSet.add(s.region);
+  }
+  for (const it of [...grants, ...talents, ...demands]) {
+    if (it.region && it.region !== "global") regionSet.add(it.region);
+  }
 
   // Build source health summary grouped by category_group
   const groupMap = new Map<
@@ -166,15 +195,20 @@ export async function buildIntelSnapshot(db: D1Database): Promise<IntelSnapshotD
     generated_at: now.toISOString(),
     summary: {
       open_grants_count: openGrants.length,
+      open_talents_count: openTalents.length,
       closing_soon_count: closingSoon.length,
       today_new_count: Number(todayCntRow?.cnt ?? 0),
       active_sources_count: sourcesRes.results.length,
       healthy_sources_count: healthySources,
+      total_job_openings: totalJobOpenings,
     },
+    regions: [...regionSet],
     grants,
+    talents,
     demands,
     trends,
     deadlines,
+    jobs_radar: jobsRadar,
     topic_pulse: topicPulse,
     related_papers_map: relatedPapersMap,
     source_health_by_group: [...groupMap.entries()]

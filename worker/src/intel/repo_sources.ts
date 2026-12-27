@@ -75,9 +75,9 @@ export async function upsertIntelSource(
   await db
     .prepare(
       `INSERT INTO intel_sources (
-         id, category_group, name, adapter, runtime, channel, default_category,
+         id, category_group, name, adapter, runtime, channel, default_category, region,
          target, rules_json, topics_json, weight, status, source_origin, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          category_group = excluded.category_group,
          name = excluded.name,
@@ -85,6 +85,7 @@ export async function upsertIntelSource(
          runtime = excluded.runtime,
          channel = excluded.channel,
          default_category = excluded.default_category,
+         region = excluded.region,
          target = excluded.target,
          rules_json = excluded.rules_json,
          topics_json = excluded.topics_json,
@@ -101,6 +102,7 @@ export async function upsertIntelSource(
       runtime,
       input.channel,
       input.default_category,
+      (input.region || "全球").trim(),
       input.target,
       rulesJson,
       topicsJson,
@@ -123,6 +125,7 @@ export interface PatchIntelSourceInput {
   runtime?: string;
   channel?: string;
   default_category?: string;
+  region?: string;
   target?: string;
   rules?: Record<string, unknown>;
   topics?: string[];
@@ -152,6 +155,7 @@ export async function patchIntelSource(
     ["runtime", "runtime"],
     ["channel", "channel"],
     ["default_category", "default_category"],
+    ["region", "region"],
     ["target", "target"],
     ["weight", "weight"],
     ["status", "status"],

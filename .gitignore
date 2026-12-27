@@ -15,6 +15,7 @@ docs/monitor/
 docs/grants/
 docs/demands/
 docs/trends/
+docs/jobs/
 mkdocs.yml
 site/
 docker/intel-local/data/

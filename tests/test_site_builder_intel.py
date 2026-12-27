@@ -56,11 +56,16 @@ def test_parallel_intel_tabs_build_strict_without_breaking_ai_papers(tmp_path: P
     cfg = yaml.safe_load(mkdocs_yml.read_text(encoding="utf-8"))
     assert "navigation.tabs" in cfg["theme"]["features"]
     nav_keys = [list(item.keys())[0] for item in cfg["nav"]]
-    assert "按研究方向" in nav_keys
+    assert "📄 AI Papers Daily" in nav_keys
     assert "🌐 情报态势总台" in nav_keys
-    assert "💰 项目申报雷达" in nav_keys
+    assert "💰 项目与人才申报" in nav_keys
     assert "🏛️ 国家与产业需求" in nav_keys
     assert "📡 全球科研风向" in nav_keys
+    assert "💼 招聘与岗位风向" in nav_keys
+
+    # Confirm AI Papers Daily tab retains full sidebar with 按研究方向
+    papers_tab = next(item["📄 AI Papers Daily"] for item in cfg["nav"] if "📄 AI Papers Daily" in item)
+    assert any("按研究方向" in item for item in papers_tab)
 
     proc = subprocess.run(
         [sys.executable, "-m", "mkdocs", "build", "--strict", "-f", str(mkdocs_yml), "-d", str(site_dir)],
@@ -71,4 +76,5 @@ def test_parallel_intel_tabs_build_strict_without_breaking_ai_papers(tmp_path: P
     assert proc.returncode == 0, f"mkdocs build --strict failed:\n{proc.stdout}\n{proc.stderr}"
     assert (site_dir / "202612" / "20261227_sample_2612.99999" / "index.html").exists()
     assert (site_dir / "monitor" / "index.html").exists()
+    assert (site_dir / "jobs" / "index.html").exists()
     assert (site_dir / "grants" / "202612" / "20261227_ccf_ant_abcd1234" / "index.html").exists()

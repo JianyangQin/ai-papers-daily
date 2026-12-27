@@ -18,8 +18,10 @@ const VALID_ADAPTERS = new Set([
   "web_search",
   "twitter",
   "xhs",
+  "jobs_ats",
+  "jobs_boss",
 ]);
-const VALID_CATEGORIES = new Set(["grant", "demand", "trend", "policy", "deadline"]);
+const VALID_CATEGORIES = new Set(["grant", "talent", "demand", "trend", "policy", "deadline"]);
 
 function validateSourceInput(item: Partial<IntelSourceInput>): string | null {
   if (!item.category_group?.trim()) return "Missing category_group";

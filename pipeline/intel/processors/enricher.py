@@ -13,6 +13,22 @@ _DEADLINE_RE = re.compile(
     re.IGNORECASE,
 )
 _AMOUNT_RE = re.compile(r"(\d+(?:[-~至]\d+)?\s*(?:万元|万|亿元|美元))")
+_TALENT_HINTS = (
+    "海外优青",
+    "优青",
+    "杰青",
+    "博新计划",
+    "博士后",
+    "珠江人才",
+    "特支计划",
+    "孔雀计划",
+    "鹏城学者",
+    "青年人才",
+    "领军人才",
+    "高层次人才",
+    "人才计划",
+    "人才项目",
+)
 
 
 def _extract_json_array(raw: str) -> list[dict[str, Any]]:
@@ -39,7 +55,11 @@ def _heuristic_enrich(
     """Deterministic fallback mirroring pipeline/ranking.py heuristic scoring & watchlist match."""
     haystack = f"{post.title}\n{post.content[:2000]}".lower()
     matched_topics: list[str] = list(post.preset_topics)
-    score = 5.2 if post.default_category in {"grant", "demand", "deadline"} else 4.2
+    category = post.default_category
+    if category == "grant" and any(k in post.title for k in _TALENT_HINTS):
+        category = "talent"
+
+    score = 5.5 if category in {"grant", "talent", "demand", "deadline"} else 4.8
 
     for intr in interests:
         if intr.status != "active":
@@ -50,7 +70,6 @@ def _heuristic_enrich(
                 matched_topics.append(intr.name)
             score += min(hits * 0.8, 2.4) * intr.weight
 
-    # Reuse existing AI Papers Daily watchlist matcher without modifying ranking.py
     probe = CandidatePaper(
         arxiv_id="0000.00000",
         title=post.title,
@@ -62,8 +81,10 @@ def _heuristic_enrich(
     score += min(watch_bonus, 2.5) * 0.6
 
     if post.source_weight > 1.0:
-        score += min((post.source_weight - 1.0) * 1.2, 1.8)
+        score += min((post.source_weight - 1.0) * 1.1, 1.6)
     score = round(min(score, 10.0), 2)
+
+    scope = "core" if matched_topics else "frontier"
 
     deadline = post.deadline_hint
     if not deadline:
@@ -77,18 +98,21 @@ def _heuristic_enrich(
         if m_amt:
             amount = m_amt.group(1).replace(" ", "")
 
-    summary = " ".join(post.content.split())[:220] or post.title
+    clean_text = " ".join(post.content.split())
+    summary = clean_text[:220] or post.title
     return EnrichedIntelItem(
         url_hash=post.url_hash,
-        category=post.default_category,
+        category=category,
         sub_type=post.sub_type,
+        region=post.region or "全球",
+        scope=scope,
         title_raw=post.title,
         title_zh=post.title,
         summary_zh=summary,
         takeaway_zh=(
-            f"匹配方向「{' / '.join(matched_topics[:2])}」"
+            f"匹配核心方向「{' / '.join(matched_topics[:2])}」"
             if matched_topics
-            else f"来自监控源「{post.source_name}」"
+            else f"跨领域前沿动态（来源：{post.source_name}）"
         ),
         primary_url=post.url,
         source_id=post.source_id,
@@ -114,17 +138,15 @@ def enrich_posts(
     llm_client: Any,
     fast_model: str,
     watchlist: list[TrackedEntity] | None = None,
-    min_keep_score: float = 4.5,
-    batch_size: int = 10,
+    min_keep_score: float = 5.0,
+    batch_size: int = 8,
 ) -> list[EnrichedIntelItem]:
-    """Two-step enrichment mirroring AI Papers Daily ranking.py: heuristic -> 10-item FAST_MODEL batch."""
+    """Dual-track enrichment: captures BOTH core-interest matches AND broader external frontier shifts, always in plain Chinese."""
     if not posts:
         return []
 
     topic_names = [i.name for i in interests if i.status == "active"] or ["AI 安全与对齐", "Agent 智能体"]
     base_items = [_heuristic_enrich(p, interests, watchlist=watchlist) for p in posts]
-
-    # Deadlines from structured ccf-deadlines YAML don't need LLM burning tokens
     to_llm_indices = [idx for idx, it in enumerate(base_items) if it.category != "deadline"]
 
     if llm_client is not None:
@@ -134,24 +156,33 @@ def enrich_posts(
                 {
                     "url_hash": base_items[i].url_hash,
                     "default_category": base_items[i].category,
+                    "region": base_items[i].region,
                     "source": base_items[i].source_name,
                     "title": base_items[i].title_raw[:200],
-                    "snippet": base_items[i].raw_content[:1200],
-                    "matched_entities": base_items[i].entities,
+                    "snippet": base_items[i].raw_content[:1400],
                     "deadline_hint": base_items[i].deadline_at,
                 }
                 for i in idxs
             ]
             prompt = (
-                "你是服务于国内高校 AI 研究课题组的科研情报分析师。请对以下条目逐条做结构化提炼和价值打分。\n"
-                f"课题组关注研究方向：{json.dumps(topic_names, ensure_ascii=False)}\n"
-                "请严格输出 JSON 数组，每个元素必须包含：\n"
-                "url_hash, is_relevant (bool), category ('grant'|'demand'|'trend'|'policy'), "
-                "title_zh (简洁精准的中文情报标题), summary_zh (100~220字核心事实摘要), "
-                "takeaway_zh (1~2句对课题组的具体启示或立项切入点), "
-                "topics (从上述方向列表选择的数组), funder (资助/发榜方或null), "
-                "funding_amount (经费描述或null), deadline_at ('YYYY-MM-DD'或null), "
-                "eligibility (申报资格简述或null), score (0~10分，面向高校科研与基金申报价值)。\n"
+                "你是服务于国内高校 AI 研究者的科研情报总编。请逐条判断价值并全部翻译/提炼成**通俗易懂的简体中文**。\n"
+                "【核心原则 — 严防信息茧房 + 严格拒收垃圾】：\n"
+                "1. 双轨视野：绝不局限于课题组已有方向！如果条目直接匹配下方研究方向，标 scope='core'；"
+                "如果它属于外部世界重大 AI/科技新范式、顶级大厂战略动向、新开源模型/硬件/具身/AI4Science 突破，即使不在下方方向里，也必须保留并标 scope='frontier' 给出高分！\n"
+                "2. 严厉拒收非科研行政杂讯：凡是官员违纪/开除公职/依托单位注册/放假/会议合影/纯娱乐闲聊/营销广告，一律判 is_relevant=false, score=0。\n"
+                "3. 人才帽子单独归类：凡属国家或省市人才计划（海外优青/优青/杰青/博新计划/珠江人才/鹏城孔雀/特支计划/青年托举等），category 必须设为 'talent'。\n"
+                "4. 全中文易懂输出：无论原文是英文还是中文，title_zh、summary_zh、takeaway_zh 都必须用清晰流畅的简体中文写，绝不照抄英文段落或 HTML。\n"
+                f"课题组现有核心方向（供参考，非唯一准入门槛）：{json.dumps(topic_names, ensure_ascii=False)}\n"
+                "请严格输出 JSON 数组，每元素含：\n"
+                "url_hash, is_relevant (bool), scope ('core'|'frontier'), "
+                "category ('grant'|'talent'|'demand'|'trend'|'policy'), "
+                "region (如 '国家级'|'广东省'|'深圳市'|'全球'), "
+                "title_zh (信息密度高的中文标题), "
+                "summary_zh (100~220字白话中文摘要：讲清发生了什么核心事件/新发现/申报重点), "
+                "takeaway_zh (1~2句中文洞察：为什么重要、对科研选题/申报或感知外部趋势的启示), "
+                "topics (命中的核心方向数组，若是外部新风向可给 1~2 个简短中文新领域标签如 '具身智能'/'AI芯片'/'AI4Science'), "
+                "funder (资助/发榜方或null), funding_amount (经费/补贴额度或null), "
+                "deadline_at ('YYYY-MM-DD'或null), eligibility (申报资格/年龄条件简述或null), score (0~10)。\n"
                 f"待分析条目：\n{json.dumps(payload, ensure_ascii=False)}"
             )
             try:
@@ -176,27 +207,28 @@ def enrich_posts(
                         it.dropped_only = True
                         continue
                     cat = str(res.get("category", "")).strip()
-                    if cat in {"grant", "demand", "trend", "policy"}:
+                    if cat in {"grant", "talent", "demand", "trend", "policy"}:
                         it.category = cat
+                    sc = str(res.get("scope", "")).strip()
+                    if sc in {"core", "frontier"}:
+                        it.scope = sc
+                    reg = str(res.get("region") or "").strip()
+                    if reg:
+                        it.region = reg
                     it.title_zh = str(res.get("title_zh") or it.title_zh).strip()
                     it.summary_zh = str(res.get("summary_zh") or it.summary_zh).strip()
                     it.takeaway_zh = str(res.get("takeaway_zh") or it.takeaway_zh).strip()
-                    llm_topics = [
-                        str(t).strip()
-                        for t in (res.get("topics") or [])
-                        if str(t).strip() in topic_names
-                    ]
+                    llm_topics = [str(t).strip() for t in (res.get("topics") or []) if str(t).strip()]
                     if llm_topics:
-                        it.topics = llm_topics
+                        it.topics = llm_topics[:4]
                     it.funder = res.get("funder") or it.funder
                     it.funding_amount = res.get("funding_amount") or it.funding_amount
                     ddl = str(res.get("deadline_at") or "").strip()
                     if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", ddl):
                         it.deadline_at = ddl
                     it.eligibility = res.get("eligibility") or it.eligibility
-                    it.score = round(llm_score * 0.8 + min(it.score, 10.0) * 0.2, 2)
+                    it.score = round(llm_score * 0.85 + min(it.score, 10.0) * 0.15, 2)
             except Exception:
-                # Graceful fallback to heuristic items — mirrors pipeline/ranking.py
                 continue
 
     for it in base_items:

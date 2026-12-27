@@ -14,7 +14,7 @@ def _slug(text: str, fallback: str) -> str:
 
 
 def _category_subdir(category: str) -> str:
-    if category == "grant":
+    if category in {"grant", "talent"}:
         return "grants"
     if category in {"demand", "policy"}:
         return "demands"
@@ -69,7 +69,7 @@ def archive_high_value_items(
         if item.dropped_only or item.merge_into_item_id or item.category == "deadline":
             continue
         should_archive = (
-            (item.category in {"grant", "demand", "policy"} and item.score >= grant_min_score)
+            (item.category in {"grant", "talent", "demand", "policy"} and item.score >= grant_min_score)
             or (item.category == "trend" and item.score >= trend_min_score and len(item.raw_content) >= 400)
         )
         if not should_archive:

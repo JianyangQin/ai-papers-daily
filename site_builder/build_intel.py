@@ -13,9 +13,9 @@ from pipeline.writer import parse_article_frontmatter
 MONTH_DIR_RE = re.compile(r"^\d{6}$")
 
 MODULE_SPECS = [
-    ("grants", "💰 项目申报雷达", "面向高校/科研院所的公开项目指南（NSFC / 科技部 / 省科技厅 / CCF-大厂联合基金）"),
+    ("grants", "💰 项目与人才申报", "覆盖国家级 + 省市（默认广东省、深圳市，支持飞书表格自由增删地区）科研项目指南与人才帽子（海外优青/博新计划/珠江人才/鹏城孔雀等）"),
     ("demands", "🏛️ 国家与产业需求", "国家部委揭榜任务、华为黄大年茶思屋公开难题悬赏、安全法规标准与真实 AI 安全事件"),
-    ("trends", "📡 全球科研风向", "大厂与顶级实验室博客、深度播客访谈、微信公众号、Twitter 大牛与小红书科研招人动态"),
+    ("trends", "📡 全球科研风向", "双轨视野（核心方向 + 外部世界新范式），全部由大模型提炼为通俗易懂的简体中文摘要与启示"),
 ]
 
 
@@ -55,15 +55,20 @@ def _empty_snapshot() -> dict[str, Any]:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "summary": {
             "open_grants_count": 0,
+            "open_talents_count": 0,
             "closing_soon_count": 0,
             "today_new_count": 0,
             "active_sources_count": 0,
             "healthy_sources_count": 0,
+            "total_job_openings": 0,
         },
+        "regions": ["国家级", "广东省", "深圳市", "全球"],
         "grants": [],
+        "talents": [],
         "demands": [],
         "trends": [],
         "deadlines": [],
+        "jobs_radar": [],
         "topic_pulse": [],
         "related_papers_map": {},
         "source_health_by_group": [],
@@ -74,10 +79,7 @@ def _fetch_build_snapshot(worker_base_url: str) -> dict[str, Any]:
     if not worker_base_url:
         return _empty_snapshot()
     try:
-        resp = httpx.get(
-            f"{worker_base_url.rstrip('/')}/public/intel/snapshot",
-            timeout=10.0,
-        )
+        resp = httpx.get(f"{worker_base_url.rstrip('/')}/public/intel/snapshot", timeout=10.0)
         if resp.status_code == 200:
             data = resp.json()
             if isinstance(data, dict) and "summary" in data:
@@ -95,12 +97,30 @@ hide:
   - toc
 ---
 
-# 🌐 科研情报网 · 态势总台 (Research Monitor)
+# 🌐 科研情报网 · 态势总台
 
-> 与 **AI Papers Daily** 并列的全局科研情报指挥舱：聚合公开申报指南、国家与真实产业需求、全球大厂/大牛风向与顶会截稿日历，并自动关联站内已解读论文。
+> 支持 **双轨视野切换**（既追踪你的核心方向，也捕捉外部世界重大新风向防茧房）、**地区筛选**（国家级 / 广东省 / 深圳市等，可在飞书表格自由扩展）、**人才帽子雷达** 与 **站内论文联动**。
 
 <div id="intel-monitor-root" data-snapshot-url="../assets/intel_snapshot.json" data-live-url="{api_url}">
   <p class="intel-loading">正在加载最新科研情报态势快照...</p>
+</div>
+"""
+
+
+def _render_jobs_radar_md(worker_base_url: str) -> str:
+    api_url = f"{worker_base_url.rstrip('/')}/public/intel/snapshot" if worker_base_url else ""
+    return f"""---
+hide:
+  - navigation
+  - toc
+---
+
+# 💼 全球大厂与产业招聘风向标
+
+> 独立于科研新闻的产业真实需求风向标：实时统计全球顶级 AI 实验室（OpenAI / Anthropic / Perplexity / Scale AI / Cohere / Figure AI / HuggingFace）及本机 BOSS 直聘热门在招岗位数量、方向分布图表、代表岗位直达链接与中文趋势解读。
+
+<div id="intel-jobs-root" data-snapshot-url="../assets/intel_snapshot.json" data-live-url="{api_url}">
+  <p class="intel-loading">正在加载全球大厂与产业招聘图表...</p>
 </div>
 """
 
@@ -125,7 +145,7 @@ def _render_module_index_md(
     ]
     if records:
         if key == "grants":
-            lines.append("| 日期 | 资助方 | 截止日期 | 经费 | 指南深度拆解 |")
+            lines.append("| 日期 | 资助/人才部门 | 截止日期 | 经费/补贴 | 深度拆解 |")
             lines.append("|---|---|---|---|---|")
             for r in records[:100]:
                 t = r["title_zh"].replace("|", "\\|")
@@ -140,7 +160,7 @@ def _render_module_index_md(
                 t = r["title_zh"].replace("|", "\\|")
                 lines.append(f"| {r['date']} | {r['funder'] or '-'} | [{t}]({r['rel_file']}) |")
     else:
-        lines.append("暂无归档深度拆解文章（上方实时看板将自动加载最新情报流；运行 `pipeline.intel.run_intel` 后高价值指南将自动归档至此）。")
+        lines.append("暂无归档深度拆解文章（上方实时看板将自动加载最新中文提炼情报）。")
     lines.append("")
     return "\n".join(lines)
 
@@ -151,13 +171,12 @@ def build_intel_sources(
     worker_base_url: str = "",
     snapshot_override: dict[str, Any] | None = None,
 ) -> tuple[list[Any], dict[str, int]]:
-    """Build parallel intel module pages under docs/{monitor,grants,demands,trends} and return extra nav tabs."""
-    for folder in ("monitor", "grants", "demands", "trends"):
+    """Build parallel intel module pages under docs/{monitor,grants,demands,trends,jobs} and return nav tabs."""
+    for folder in ("monitor", "grants", "demands", "trends", "jobs"):
         target = docs_dir / folder
         if target.exists():
             shutil.rmtree(target)
 
-    # Write static fallback snapshot into docs/assets/intel_snapshot.json
     snapshot = snapshot_override if snapshot_override is not None else _fetch_build_snapshot(worker_base_url)
     assets_dir = docs_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -166,15 +185,17 @@ def build_intel_sources(
         encoding="utf-8",
     )
 
-    # 1. Monitor Hub (/monitor/)
     monitor_dir = docs_dir / "monitor"
     monitor_dir.mkdir(parents=True, exist_ok=True)
     (monitor_dir / "index.md").write_text(_render_monitor_hub_md(worker_base_url), encoding="utf-8")
 
+    jobs_dir = docs_dir / "jobs"
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    (jobs_dir / "index.md").write_text(_render_jobs_radar_md(worker_base_url), encoding="utf-8")
+
     extra_nav: list[Any] = [{"🌐 情报态势总台": "monitor/index.md"}]
     counts: dict[str, int] = {"grants": 0, "demands": 0, "trends": 0}
 
-    # 2. Parallel module tabs: /grants/, /demands/, /trends/
     for key, label, subtitle in MODULE_SPECS:
         records = _scan_intel_markdown(intel_dir / key)
         counts[key] = len(records)
@@ -196,4 +217,5 @@ def build_intel_sources(
             mod_nav.append({f"{rec['date'][5:]} · {rec['title_zh']}": f"{key}/{rec['rel_file']}"})
         extra_nav.append({label: mod_nav})
 
+    extra_nav.append({"💼 招聘与岗位风向": "jobs/index.md"})
     return extra_nav, counts

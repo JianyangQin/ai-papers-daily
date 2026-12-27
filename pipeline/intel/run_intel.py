@@ -7,6 +7,7 @@ from openai import OpenAI
 
 from pipeline.client_worker import WorkerClient
 from pipeline.config import Settings, load_preset_interests, load_preset_watchlist
+from pipeline.intel.adapters.jobs_adapter import fetch_ats_job_snapshot, fetch_boss_job_snapshot
 from pipeline.intel.adapters.registry import get_adapter
 from pipeline.intel.client import IntelWorkerClient
 from pipeline.intel.compliance import (
@@ -100,12 +101,41 @@ def run_intel_pipeline(
 
         # 3. Fetch per-source with fault isolation & compliance reporting
         raw_posts: list[RawPost] = []
+        job_snapshots: list[dict[str, Any]] = []
         reports: list[SourceRunReport] = []
         recent_items = ic.get_recent_items(days=7, limit=200) if ic is not None else []
         recent_papers = ic.get_recent_papers(limit=150) if ic is not None else []
         seen_hashes: set[str] = {str(it.get("url_hash", "")) for it in recent_items if it.get("url_hash")}
 
         for src in sources:
+            # Dedicated Jobs Radar channel (separate from news/grant posts)
+            if src.adapter == "jobs_ats":
+                try:
+                    snap = fetch_ats_job_snapshot(src, cg, llm_client=llm, fast_model=settings.fast_model)
+                    job_snapshots.append(snap)
+                    reports.append(SourceRunReport(source_id=src.id, ok=True, health_status="ok"))
+                except Exception as exc:
+                    reports.append(SourceRunReport(source_id=src.id, ok=False, health_status="warn", error=str(exc)))
+                continue
+            if src.adapter == "jobs_boss":
+                try:
+                    snap = fetch_boss_job_snapshot(src, llm_client=llm, fast_model=settings.fast_model)
+                    if snap:
+                        job_snapshots.append(snap)
+                        reports.append(SourceRunReport(source_id=src.id, ok=True, health_status="ok"))
+                    else:
+                        reports.append(
+                            SourceRunReport(
+                                source_id=src.id,
+                                ok=False,
+                                health_status="auth_needed",
+                                error="Local BOSS OpenCLI unavailable or not logged in",
+                            )
+                        )
+                except Exception as exc:
+                    reports.append(SourceRunReport(source_id=src.id, ok=False, health_status="warn", error=str(exc)))
+                continue
+
             adapter = get_adapter(src.adapter)
             if adapter is None:
                 reports.append(
@@ -229,17 +259,22 @@ def run_intel_pipeline(
 
         all_payload = [*enriched, *merged_items, *dropped_tombstones]
         ingest_summary: dict[str, Any] = {}
+        jobs_summary: dict[str, Any] = {}
         if not dry_run and ic is not None:
             ingest_summary = ic.ingest(all_payload, reports, notify_feishu=True)
+            if job_snapshots:
+                jobs_summary = ic.ingest_job_snapshots(job_snapshots)
 
         return {
             "sources_run": len(sources),
             "fetched_raw": len(raw_posts),
             "enriched_kept": sum(1 for x in enriched if not x.dropped_only),
             "clustered_merged": len(merged_items),
+            "jobs_orgs_synced": len(job_snapshots),
             "archived_files": [str(p) for p in archived_paths],
             "reports": [r.to_dict() for r in reports],
             "ingest": ingest_summary,
+            "jobs_ingest": jobs_summary,
         }
     finally:
         if own_ic and ic is not None:

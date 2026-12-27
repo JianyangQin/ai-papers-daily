@@ -15,6 +15,7 @@ class IntelSource:
     runtime: str = "cloud"
     channel: str = "blog"
     default_category: str = "trend"
+    region: str = "全球"
     target: str = ""
     rules: dict[str, Any] = field(default_factory=dict)
     topics: list[str] = field(default_factory=list)
@@ -34,6 +35,7 @@ class IntelSource:
             "runtime": self.runtime,
             "channel": self.channel,
             "default_category": self.default_category,
+            "region": self.region,
             "target": self.target,
             "rules": self.rules,
             "topics": self.topics,
@@ -52,6 +54,7 @@ class IntelSource:
             runtime=str(data.get("runtime", "cloud")).strip(),
             channel=str(data.get("channel", "blog")).strip(),
             default_category=str(data.get("default_category", "trend")).strip(),
+            region=str(data.get("region", "全球")).strip() or "全球",
             target=str(data.get("target", "")).strip(),
             rules=dict(data.get("rules") or {}),
             topics=[str(t) for t in (data.get("topics") or [])],
@@ -76,6 +79,7 @@ class RawPost:
     content: str
     published_at: str
     author_or_org: str = ""
+    region: str = "全球"
     sub_type: str = ""
     source_weight: float = 1.0
     preset_topics: list[str] = field(default_factory=list)
@@ -99,6 +103,8 @@ class EnrichedIntelItem:
     channel: str
     published_at: str
     sub_type: str = ""
+    region: str = "全球"
+    scope: str = "core"
     takeaway_zh: str = ""
     author_or_org: str = ""
     archive_md_path: str | None = None
@@ -129,6 +135,8 @@ class EnrichedIntelItem:
             "source_id": self.source_id,
             "source_name": self.source_name,
             "channel": self.channel,
+            "region": self.region,
+            "scope": self.scope,
             "author_or_org": self.author_or_org,
             "published_at": self.published_at,
             "funder": self.funder,

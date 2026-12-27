@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from bs4 import BeautifulSoup
 import feedparser
 
 from pipeline.intel.adapters.base import AdapterFetchResult, BaseAdapter
@@ -26,13 +27,27 @@ def _entry_published_iso(entry: dict) -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _strip_html(raw: str) -> str:
+    if not raw:
+        return ""
+    if "<" not in raw:
+        return " ".join(raw.split())
+    soup = BeautifulSoup(raw, "html.parser")
+    for tag in soup(["script", "style", "iframe"]):
+        tag.decompose()
+    return " ".join(soup.get_text(" ", strip=True).split())
+
+
 def _entry_content(entry: dict) -> str:
     content_list = entry.get("content") or []
+    raw = ""
     if content_list and isinstance(content_list, list):
         val = content_list[0].get("value", "")
         if val:
-            return str(val)
-    return str(entry.get("summary") or entry.get("description") or "")
+            raw = str(val)
+    if not raw:
+        raw = str(entry.get("summary") or entry.get("description") or "")
+    return _strip_html(raw)
 
 
 class RssAdapter(BaseAdapter):
@@ -87,6 +102,7 @@ class RssAdapter(BaseAdapter):
                     content=_entry_content(entry)[:12000],
                     published_at=_entry_published_iso(entry),
                     author_or_org=author,
+                    region=source.region,
                     sub_type=sub_type,
                     source_weight=source.weight,
                     preset_topics=list(source.topics),

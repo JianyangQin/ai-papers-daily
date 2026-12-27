@@ -37,8 +37,17 @@ const VALID_ADAPTERS = new Set<IntelAdapter>([
   "web_search",
   "twitter",
   "xhs",
+  "jobs_ats",
+  "jobs_boss",
 ]);
-const VALID_CATEGORIES = new Set<IntelCategory>(["grant", "demand", "trend", "policy", "deadline"]);
+const VALID_CATEGORIES = new Set<IntelCategory>([
+  "grant",
+  "talent",
+  "demand",
+  "trend",
+  "policy",
+  "deadline",
+]);
 const VALID_STATUSES = new Set<IntelSourceStatus>(["active", "paused", "deleted"]);
 const VALID_TRACKING = new Set<IntelTrackingStatus>([
   "unreviewed",
@@ -341,22 +350,29 @@ export async function syncIntelBitableTables(
     }
 
     const grants = await listIntelItems(db, { category: "grant", limit: 100 });
+    const talents = await listIntelItems(db, { category: "talent", limit: 60 });
     const demands = await listIntelItems(db, { category: "demand", limit: 50 });
     const todayMs = Date.now();
     const pendingGrants: PendingRow[] = [];
 
-    for (const item of [...grants, ...demands]) {
+    for (const item of [...grants, ...talents, ...demands]) {
       const daysLeft = item.deadline_at
         ? Math.ceil((Date.parse(item.deadline_at) - todayMs) / 86400_000)
         : null;
       const remote = remoteByItemId.get(item.id);
+      const catLabel =
+        item.category === "grant"
+          ? "项目申报"
+          : item.category === "talent"
+            ? "人才帽子"
+            : "产业需求/悬赏";
       pendingGrants.push({
         entityId: item.id,
         recordId: remote?.record_id,
         fields: {
           情报ID: item.id,
-          类别: item.category === "grant" ? "项目申报" : "产业需求/悬赏",
-          项目标题: item.title_zh,
+          类别: catLabel,
+          项目标题: `[${item.region}] ${item.title_zh}`,
           资助或发榜方: item.funder || item.author_or_org,
           经费额度: item.funding_amount || "",
           截止日期: item.deadline_at || "",

@@ -85,13 +85,15 @@ def test_compliance_guard_blocks_private_ip_login_paths_robots_and_challenges():
 
 def test_seed_intel_sources_yaml_covers_all_9_groups():
     sources = load_preset_intel_sources(Path("config/intel_sources.yaml"))
-    assert len(sources) >= 12
+    assert len(sources) >= 20
     groups = {s.category_group for s in sources}
     assert "1_政务公开申报指南" in groups
-    assert "2_产学研联合基金" in groups
-    assert "3_企业真实难题悬赏" in groups
+    assert "2_国家与省市人才帽子" in groups
+    assert "3_产学研基金与企业悬赏" in groups
     assert "7_Twitter大牛与机构" in groups
-    assert "8_小红书科研风向与招人" in groups
+    assert "10_全球大厂与BOSS招聘风向" in groups
+    regions = {s.region for s in sources}
+    assert {"国家级", "广东省", "深圳市", "全球"}.issubset(regions)
 
 
 def test_cloud_adapters_parse_rss_html_chaspark_and_ccf_ddl():

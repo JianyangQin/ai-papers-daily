@@ -58,6 +58,17 @@ def test_prefilter_drops_spam_and_short_low_like_social_posts():
             source_name="NSFC",
             channel="gov",
             default_category="grant",
+            title="国家自然科学基金委员会某副主任被开除公职",
+            url="https://nsfc.gov.cn/bad1",
+            url_hash="h_bad_gov",
+            content="纪检监察组通报严重违纪违法。",
+            published_at="2026-12-27T00:00:00Z",
+        ),
+        RawPost(
+            source_id="gov-1",
+            source_name="NSFC",
+            channel="gov",
+            default_category="grant",
             title="2027年国自然人工智能安全重大项目指南",
             url="https://nsfc.gov.cn/g1",
             url_hash="h3",
@@ -67,7 +78,7 @@ def test_prefilter_drops_spam_and_short_low_like_social_posts():
     ]
     kept, dropped = prefilter_posts(posts)
     assert [p.url_hash for p in kept] == ["h3"]
-    assert {p.url_hash for p in dropped} == {"h1", "h2"}
+    assert {p.url_hash for p in dropped} == {"h1", "h2", "h_bad_gov"}
 
 
 def test_cluster_merges_multi_outlet_coverage_of_same_event():

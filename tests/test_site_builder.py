@@ -67,12 +67,13 @@ def test_build_mkdocs_and_compile_site(tmp_path: Path) -> None:
 
     cfg = yaml.safe_load(mkdocs_yml.read_text(encoding="utf-8"))
     assert cfg["use_directory_urls"] is True
-    nav_keys = [list(item.keys())[0] for item in cfg["nav"]]
-    assert "按研究方向" in nav_keys
-    assert "按月份归档" in nav_keys
+    papers_tab = next(item["📄 AI Papers Daily"] for item in cfg["nav"] if "📄 AI Papers Daily" in item)
+    papers_sub_keys = [list(item.keys())[0] for item in papers_tab]
+    assert "按研究方向" in papers_sub_keys
+    assert "按月份归档" in papers_sub_keys
 
     # Verify months are sorted newest first
-    month_nav = next(item["按月份归档"] for item in cfg["nav"] if "按月份归档" in item)
+    month_nav = next(item["按月份归档"] for item in papers_tab if "按月份归档" in item)
     month_labels = [list(m.keys())[0] for m in month_nav]
     assert month_labels == ["2026-12", "2026-11"]
 

@@ -127,3 +127,14 @@ class IntelWorkerClient:
         resp = self._client.get(f"{self.base_url}/public/intel/snapshot")
         resp.raise_for_status()
         return resp.json()
+
+    def ingest_job_snapshots(self, snapshots: list[dict[str, Any]]) -> dict[str, Any]:
+        if not snapshots:
+            return {"saved": 0}
+        resp = self._client.post(
+            f"{self.base_url}/api/intel/jobs/ingest",
+            json={"snapshots": snapshots},
+            headers=self._headers(),
+        )
+        resp.raise_for_status()
+        return resp.json()

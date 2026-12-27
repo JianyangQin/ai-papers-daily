@@ -8,7 +8,9 @@ import {
   ingestIntelItems,
   listIntelItems,
   patchIntelItem,
+  purgeAllIntelItems,
 } from "./repo_items.js";
+import { type JobSnapshotInput, ingestJobSnapshots, listLatestJobSnapshots } from "./repo_jobs.js";
 import { applySourceRunReports } from "./repo_sources.js";
 import { createIntelSourcesRouter } from "./routes_sources.js";
 import type { IntelIngestItemInput, SourceRunReport } from "./types.js";
@@ -151,6 +153,28 @@ export function createIntelItemsRouter(
     const ok = await deleteIntelItem(c.env.DB, id);
     if (!ok) return c.json({ error: "Intel item not found" }, 404);
     return c.json({ deleted: true, id });
+  });
+
+  router.post("/items/purge", async (c) => {
+    const clearSeen = c.req.query("clear_seen") === "true";
+    const deleted = await purgeAllIntelItems(c.env.DB, clearSeen);
+    return c.json({ purged: deleted, clear_seen: clearSeen });
+  });
+
+  router.get("/jobs", async (c) => {
+    const snapshots = await listLatestJobSnapshots(c.env.DB);
+    return c.json({ jobs_radar: snapshots });
+  });
+
+  router.post("/jobs/ingest", async (c) => {
+    let body: { snapshots?: JobSnapshotInput[] };
+    try {
+      body = (await c.req.json()) as { snapshots?: JobSnapshotInput[] };
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    const saved = await ingestJobSnapshots(c.env.DB, body.snapshots || []);
+    return c.json({ saved });
   });
 
   return router;

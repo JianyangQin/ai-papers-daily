@@ -1,20 +1,22 @@
-# 科研情报网（Research Intelligence Network）监控源冷启动种子表
-# 仅在 D1 intel_sources 为空时导入；日常可在飞书多维表格《情报监控源配置》或 /api/intel/sources CRUD 管理。
-# 合规红线：全部为面向公众免登录公开栏目 / 官方 RSS / 开源仓库 / 本机个人会话只读订阅。
+# 科研情报网（Research Intelligence Network）监控源分类配置表 v2
+# 支持在飞书多维表格《情报监控源配置》或 /api/intel/sources CRUD 增删改查。
+# 合规红线：全部为面向公众免登录公开栏目 / 官方 RSS / 官方公开 ATS 招聘接口 / 本机只读个人会话。
 
 sources:
-  # ==================== 1. 政务公开申报指南 ====================
+  # ==================== 1. 国家级与省市项目申报（支持 region 地区管理） ====================
   - id: gov-nsfc-guides
     category_group: 1_政务公开申报指南
-    name: 国家自然科学基金委-公开项目指南
+    name: 国家自然科学基金委-公开项目指南专栏
     adapter: html_list
     runtime: cloud
     channel: gov
     default_category: grant
+    region: 国家级
     target: https://www.nsfc.gov.cn/
     rules:
-      item_selector: "a[href*='/p1/3381/']"
-      must_keywords: ["指南", "人工智能", "信息科学", "安全", "大模型", "智能体", "专项", "重大", "基金"]
+      item_selector: "a[href*='/p1/3381/2824/']"
+      must_keywords: ["指南", "征集", "专项项目", "重大项目", "重点专项", "联合基金", "合作研究项目"]
+      exclude_keywords: ["开除公职", "违纪", "处分", "依托单位注册", "评审结果", "决算", "预算", "重要指示"]
       max_items_per_run: 5
       sub_type: nsfc
       funder: 国家自然科学基金委
@@ -23,19 +25,40 @@ sources:
 
   - id: gov-most-notices
     category_group: 1_政务公开申报指南
-    name: 科技部官网-公开通知通告
+    name: 科技部官网-公开通知通告（重点研发与揭榜挂帅）
     adapter: html_list
     runtime: cloud
     channel: gov
     default_category: grant
+    region: 国家级
     target: https://www.most.gov.cn/tztg/
     rules:
       item_selector: "ul li a, .list-main a"
-      must_keywords: ["重点研发", "揭榜挂帅", "人工智能", "指南", "安全", "申报", "征集"]
+      must_keywords: ["重点研发", "揭榜挂帅", "人工智能", "指南", "申报", "征集", "专项"]
+      exclude_keywords: ["开除", "违纪", "决算", "预算", "任免", "放假"]
       max_items_per_run: 5
       sub_type: most
       funder: 科技部
     weight: 2.5
+    status: active
+
+  - id: gov-gdstc-grants
+    category_group: 1_政务公开申报指南
+    name: 广东省科学技术厅-公开通知公告（省重点研发/省自然基金）
+    adapter: html_list
+    runtime: cloud
+    channel: gov
+    default_category: grant
+    region: 广东省
+    target: https://gdstc.gd.gov.cn/zwgk_n/tzgg/index.html
+    rules:
+      item_selector: "ul li a, .list a"
+      must_keywords: ["申报", "指南", "征集", "人工智能", "重点领域研发", "基础与应用基础", "自然科学基金", "科技计划", "揭榜"]
+      exclude_keywords: ["开除", "违纪", "决算", "预算", "采购", "招标代理", "食堂"]
+      max_items_per_run: 6
+      sub_type: provincial_gd
+      funder: 广东省科技厅
+    weight: 2.4
     status: active
 
   - id: gov-miit-tech
@@ -45,24 +68,82 @@ sources:
     runtime: cloud
     channel: gov
     default_category: demand
+    region: 国家级
     target: https://www.miit.gov.cn/jgsj/kjs/wjfb/index.html
     rules:
       item_selector: "ul li a, .clist_con a"
       must_keywords: ["人工智能", "大模型", "揭榜", "安全", "标准", "征集", "智能体"]
+      exclude_keywords: ["决算", "预算", "任免"]
       max_items_per_run: 5
       sub_type: miit
       funder: 工信部
     weight: 2.2
     status: active
 
-  # ==================== 2. 产学研联合基金 ====================
+  # ==================== 2. 国家与省市人才帽子雷达（海外优青/博新/珠江/鹏城孔雀） ====================
+  - id: talent-chinapostdoc
+    category_group: 2_国家与省市人才帽子
+    name: 全国博士后管委会-博新计划与国家资助博士后通知
+    adapter: html_list
+    runtime: cloud
+    channel: gov
+    default_category: talent
+    region: 国家级
+    target: https://www.chinapostdoctor.org.cn/bsh/index.html
+    rules:
+      item_selector: "a[href]"
+      must_keywords: ["博新计划", "国家资助", "博士后", "人才", "申报", "指南", "资助", "香江学者", "澳门青年学者"]
+      exclude_keywords: ["放假", "系统维护", "登录"]
+      max_items_per_run: 5
+      sub_type: talent_national
+      funder: 全国博士后管委会
+    weight: 2.5
+    status: active
+
+  - id: talent-gd-hrss
+    category_group: 2_国家与省市人才帽子
+    name: 广东省人社厅-人才计划/特支计划/博士后资助公开公示
+    adapter: html_list
+    runtime: cloud
+    channel: gov
+    default_category: talent
+    region: 广东省
+    target: https://hrss.gd.gov.cn/zwgk/gsgg/index.html
+    rules:
+      item_selector: "ul li a, .list a"
+      must_keywords: ["人才", "博士后", "特支计划", "珠江", "青年", "高层次", "申报", "资助", "拔尖"]
+      exclude_keywords: ["公务员", "事业单位招聘", "工伤", "社保", "医保", "技工"]
+      max_items_per_run: 5
+      sub_type: talent_gd
+      funder: 广东省人社厅
+    weight: 2.4
+    status: active
+
+  - id: talent-sz-search
+    category_group: 2_国家与省市人才帽子
+    name: 深圳市科创与鹏城孔雀人才公开申报检索
+    adapter: web_search
+    runtime: cloud
+    channel: web
+    default_category: talent
+    region: 深圳市
+    target: '("深圳市科技创新局" OR "鹏城孔雀" OR "深圳基础研究" OR "深圳市海外高层次人才") ("申报指南" OR "申请指南" OR "通知")'
+    rules:
+      max_items_per_run: 6
+      sub_type: talent_sz
+      funder: 深圳市科创局/人才局
+    weight: 2.4
+    status: active
+
+  # ==================== 3. 产学研联合基金 & 企业悬赏 ====================
   - id: ccf-enterprise-funds
-    category_group: 2_产学研联合基金
+    category_group: 3_产学研基金与企业悬赏
     name: CCF 产学研合作基金公开专栏（犀牛鸟/胡杨林/蚂蚁/松果等）
     adapter: html_list
     runtime: cloud
     channel: enterprise
     default_category: grant
+    region: 国家级
     target: https://www.ccf.org.cn/Collaboration/Enterprise_Fund/
     rules:
       item_selector: "ul li a, .m-list a, .article-list a"
@@ -73,14 +154,14 @@ sources:
     weight: 2.5
     status: active
 
-  # ==================== 3. 企业真实难题悬赏 ====================
   - id: huawei-chaspark-challenges
-    category_group: 3_企业真实难题悬赏
+    category_group: 3_产学研基金与企业悬赏
     name: 华为黄大年茶思屋-公开难题揭榜与火花奖
     adapter: chaspark
     runtime: cloud
     channel: enterprise
     default_category: demand
+    region: 国家级
     target: https://www.chaspark.com/#/challenges
     rules:
       must_keywords: ["人工智能", "大模型", "智能体", "安全", "推理", "多模态", "具身", "编译", "验证"]
@@ -90,7 +171,7 @@ sources:
     weight: 2.3
     status: active
 
-  # ==================== 4. 全球大厂与实验室博客 ====================
+  # ==================== 4. 全球大厂博客与跨界前沿风向（打破信息茧房） ====================
   - id: blog-openai-news
     category_group: 4_全球大厂与实验室博客
     name: OpenAI News & Research RSS
@@ -98,9 +179,10 @@ sources:
     runtime: cloud
     channel: blog
     default_category: trend
+    region: 全球
     target: https://openai.com/news/rss.xml
     rules:
-      max_items_per_run: 8
+      max_items_per_run: 6
       sub_type: lab_blog
     weight: 2.0
     status: active
@@ -112,9 +194,10 @@ sources:
     runtime: cloud
     channel: blog
     default_category: trend
+    region: 全球
     target: https://deepmind.google/blog/rss.xml
     rules:
-      max_items_per_run: 8
+      max_items_per_run: 6
       sub_type: lab_blog
     weight: 2.0
     status: active
@@ -126,14 +209,14 @@ sources:
     runtime: cloud
     channel: blog
     default_category: trend
+    region: 全球
     target: https://huggingface.co/blog/feed.xml
     rules:
-      max_items_per_run: 8
+      max_items_per_run: 6
       sub_type: lab_blog
     weight: 1.7
     status: active
 
-  # ==================== 5. 深度科技媒体与播客 ====================
   - id: media-latent-space
     category_group: 5_深度科技媒体与播客
     name: Latent Space Podcast & Essays
@@ -141,29 +224,30 @@ sources:
     runtime: cloud
     channel: blog
     default_category: trend
+    region: 全球
     target: https://www.latent.space/feed
     rules:
-      max_items_per_run: 6
+      max_items_per_run: 5
       sub_type: interview
-    weight: 1.6
+    weight: 1.7
     status: active
 
   - id: media-simon-willison
     category_group: 5_深度科技媒体与播客
-    name: Simon Willison Weblog (Agent & Prompt Security)
+    name: Simon Willison Weblog (AI Engineering & Security)
     adapter: rss
     runtime: cloud
     channel: blog
     default_category: trend
+    region: 全球
     target: https://simonwillison.net/atom/everything/
     rules:
-      max_items_per_run: 8
+      max_items_per_run: 5
       sub_type: interview
-    topics: ["Agent 安全", "智能体攻防", "Agent 智能体"]
-    weight: 1.6
+    weight: 1.5
     status: active
 
-  # ==================== 6. 微信公众号情报源 (本地 wewe-rss / RSSHub) ====================
+  # ==================== 6~8. 本地社交与公众号（本机 Chrome OpenCLI & Docker） ====================
   - id: wechat-all-feed
     category_group: 6_微信公众号情报源
     name: 本地 wewe-rss 公众号聚合源（机器之心/量子位/新智元/NSFC官微）
@@ -171,6 +255,7 @@ sources:
     runtime: local
     channel: wechat
     default_category: trend
+    region: 国家级
     target: http://127.0.0.1:4000/feeds/all.atom
     rules:
       max_items_per_run: 15
@@ -178,7 +263,6 @@ sources:
     weight: 1.8
     status: active
 
-  # ==================== 7. Twitter 大牛与机构 (本地 OpenCLI) ====================
   - id: tw-anthropic
     category_group: 7_Twitter大牛与机构
     name: Anthropic (@AnthropicAI)
@@ -186,12 +270,12 @@ sources:
     runtime: local
     channel: twitter
     default_category: trend
+    region: 全球
     target: "@AnthropicAI"
     rules:
       min_likes: 50
       max_items_per_run: 8
       sub_type: social_post
-    topics: ["AI 安全与对齐", "Agent 安全"]
     weight: 2.0
     status: active
 
@@ -202,6 +286,7 @@ sources:
     runtime: local
     channel: twitter
     default_category: trend
+    region: 全球
     target: "@karpathy"
     rules:
       min_likes: 100
@@ -210,56 +295,24 @@ sources:
     weight: 2.0
     status: active
 
-  - id: tw-dawnsong
-    category_group: 7_Twitter大牛与机构
-    name: Dawn Song (@DawnSongTweet)
-    adapter: twitter
-    runtime: local
-    channel: twitter
-    default_category: trend
-    target: "@DawnSongTweet"
-    rules:
-      min_likes: 20
-      max_items_per_run: 8
-      sub_type: social_post
-    topics: ["Agent 安全", "智能体攻防", "AI 安全与对齐"]
-    weight: 2.0
-    status: active
-
-  # ==================== 8. 小红书科研风向与招人 (本地 OpenCLI) ====================
-  - id: xhs-ai-recruiting
-    category_group: 8_小红书科研风向与招人
-    name: 小红书-AI课题组招生与博后实习信号
+  - id: xhs-nsfc-talent
+    category_group: 8_小红书科研与人才经验
+    name: 小红书-国自然/海外优青/广东深圳人才项目风向
     adapter: xhs
     runtime: local
     channel: xiaohongshu
-    default_category: trend
-    target: "AI 博士后 课题组 招人 大模型安全"
+    default_category: talent
+    region: 广东省
+    target: "海外优青 博新计划 广东珠江人才 深圳孔雀计划"
     rules:
       min_likes: 15
       max_detail_notes: 5
-      exclude_keywords: ["保研辅导", "代写", "培训班", "机构", "广告"]
-      sub_type: recruit
-    weight: 1.5
-    status: active
-
-  - id: xhs-nsfc-grants
-    category_group: 8_小红书科研风向与招人
-    name: 小红书-国自然与联合基金申报风向
-    adapter: xhs
-    runtime: local
-    channel: xiaohongshu
-    default_category: grant
-    target: "国自然 青年基金 CCF联合基金 申报指南"
-    rules:
-      min_likes: 20
-      max_detail_notes: 5
-      exclude_keywords: ["润色机构", "代写", "卖课", "加V"]
+      exclude_keywords: ["润色机构", "代写", "卖课", "加V", "保过"]
       sub_type: social_post
-    weight: 1.5
+    weight: 1.6
     status: active
 
-  # ==================== 9. 顶会截稿与公开搜索补盲 ====================
+  # ==================== 9. 顶会截稿与公开补盲 ====================
   - id: ccf-deadlines-ai-sec
     category_group: 9_顶会截稿与公开补盲
     name: CCF 顶会截稿日历（AI & 网络信息安全）
@@ -267,6 +320,7 @@ sources:
     runtime: cloud
     channel: github
     default_category: deadline
+    region: 全球
     target: https://ccfddl.com/conference/allconf.yml
     rules:
       categories: ["AI", "SC"]
@@ -278,14 +332,151 @@ sources:
 
   - id: web-search-china-grants
     category_group: 9_顶会截稿与公开补盲
-    name: 公开搜索补盲-国内AI揭榜挂帅与联合基金指南
+    name: 公开搜索补盲-国家/广东/深圳AI专项与联合基金指南
     adapter: web_search
     runtime: cloud
     channel: web
     default_category: grant
-    target: '("申报指南" OR "揭榜挂帅" OR "联合基金") ("人工智能" OR "大模型" OR "智能体安全")'
+    region: 广东省
+    target: '("申报指南" OR "揭榜挂帅" OR "联合基金") ("人工智能" OR "大模型" OR "广东" OR "深圳")'
     rules:
       max_items_per_run: 6
       sub_type: web_backfill
     weight: 1.7
+    status: active
+
+  # ==================== 10. 独立模块：全球 AI 大厂与 BOSS 直聘岗位风向 ====================
+  - id: jobs-openai
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: OpenAI 官方公开招聘板 (Ashby)
+    adapter: jobs_ats
+    runtime: cloud
+    channel: jobs
+    default_category: trend
+    region: 全球
+    target: https://api.ashbyhq.com/posting-api/job-board/openai
+    rules:
+      ats_type: ashby
+      org_id: openai
+      org_name: OpenAI
+      career_url: https://openai.com/careers/search/
+    weight: 2.0
+    status: active
+
+  - id: jobs-anthropic
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: Anthropic 官方公开招聘板 (Greenhouse)
+    adapter: jobs_ats
+    runtime: cloud
+    channel: jobs
+    default_category: trend
+    region: 全球
+    target: https://boards-api.greenhouse.io/v1/boards/anthropic/jobs
+    rules:
+      ats_type: greenhouse
+      org_id: anthropic
+      org_name: Anthropic
+      career_url: https://www.anthropic.com/careers/jobs
+    weight: 2.0
+    status: active
+
+  - id: jobs-perplexity
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: Perplexity AI 官方公开招聘板 (Ashby)
+    adapter: jobs_ats
+    runtime: cloud
+    channel: jobs
+    default_category: trend
+    region: 全球
+    target: https://api.ashbyhq.com/posting-api/job-board/perplexity
+    rules:
+      ats_type: ashby
+      org_id: perplexity
+      org_name: Perplexity AI
+      career_url: https://www.perplexity.ai/hub/careers
+    weight: 1.6
+    status: active
+
+  - id: jobs-scaleai
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: Scale AI 官方公开招聘板 (Greenhouse)
+    adapter: jobs_ats
+    runtime: cloud
+    channel: jobs
+    default_category: trend
+    region: 全球
+    target: https://boards-api.greenhouse.io/v1/boards/scaleai/jobs
+    rules:
+      ats_type: greenhouse
+      org_id: scaleai
+      org_name: Scale AI
+      career_url: https://scale.com/careers
+    weight: 1.6
+    status: active
+
+  - id: jobs-cohere
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: Cohere 官方公开招聘板 (Ashby)
+    adapter: jobs_ats
+    runtime: cloud
+    channel: jobs
+    default_category: trend
+    region: 全球
+    target: https://api.ashbyhq.com/posting-api/job-board/cohere
+    rules:
+      ats_type: ashby
+      org_id: cohere
+      org_name: Cohere
+      career_url: https://cohere.com/careers
+    weight: 1.5
+    status: active
+
+  - id: jobs-figureai
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: Figure AI 具身智能官方招聘板 (Greenhouse)
+    adapter: jobs_ats
+    runtime: cloud
+    channel: jobs
+    default_category: trend
+    region: 全球
+    target: https://boards-api.greenhouse.io/v1/boards/figureai/jobs
+    rules:
+      ats_type: greenhouse
+      org_id: figureai
+      org_name: Figure AI (具身机器人)
+      career_url: https://www.figure.ai/careers
+    weight: 1.7
+    status: active
+
+  - id: jobs-huggingface
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: HuggingFace 官方公开招聘板 (Workable)
+    adapter: jobs_ats
+    runtime: cloud
+    channel: jobs
+    default_category: trend
+    region: 全球
+    target: https://apply.workable.com/api/v1/widget/accounts/huggingface
+    rules:
+      ats_type: workable
+      org_id: huggingface
+      org_name: HuggingFace
+      career_url: https://apply.workable.com/huggingface/
+    weight: 1.6
+    status: active
+
+  - id: jobs-boss-sz-ai
+    category_group: 10_全球大厂与BOSS招聘风向
+    name: BOSS直聘-深圳大模型与Agent安全热门岗 (本地OpenCLI)
+    adapter: jobs_boss
+    runtime: local
+    channel: jobs
+    default_category: trend
+    region: 深圳市
+    target: "大模型 Agent 安全 算法"
+    rules:
+      org_id: boss-sz-ai
+      org_name: BOSS直聘 · 深圳 AI 核心岗
+      city: 深圳
+    weight: 1.8
     status: active

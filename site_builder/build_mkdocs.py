@@ -145,11 +145,14 @@ def build_site_sources(
         for month_label, items in sorted(by_month.items(), key=lambda kv: kv[0], reverse=True)
     ]
 
-    nav: list[Any] = [{"首页": "index.md"}]
+    # Keep AI Papers Daily intact as the first top-level tab with full sidebar (Homepage + Topics + Months)
+    papers_tab_nav: list[Any] = [{"首页": "index.md"}]
     if topic_nav:
-        nav.append({"按研究方向": topic_nav})
+        papers_tab_nav.append({"按研究方向": topic_nav})
     if month_nav:
-        nav.append({"按月份归档": month_nav})
+        papers_tab_nav.append({"按月份归档": month_nav})
+
+    nav: list[Any] = [{"📄 AI Papers Daily": papers_tab_nav}]
 
     # Build parallel Research Intelligence Network tabs (isolated from AI Papers Daily)
     intel_nav, intel_counts = build_intel_sources(
@@ -210,6 +213,7 @@ def build_site_sources(
             "assets/mathjax-on-demand.js",
             "assets/right-toc.js",
             "assets/intel-monitor.js",
+            "assets/intel-jobs.js",
         ],
         "nav": nav,
     }
