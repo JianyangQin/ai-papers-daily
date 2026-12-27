@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - "papers/**"
+      - "intel/**"
       - "site_builder/**"
       - ".github/workflows/deploy-site.yml"
   workflow_run:
     workflows:
       - "Daily AI Papers Pipeline"
       - "Submit Single Paper"
+      - "Research Intel Cloud Collector"
     types:
       - completed
   workflow_dispatch:
@@ -47,6 +49,7 @@ jobs:
       - name: Generate docs/ and mkdocs.yml
         env:
           SITE_BASE_URL: ${{ secrets.SITE_BASE_URL }}
+          WORKER_BASE_URL: ${{ secrets.WORKER_BASE_URL }}
           SITE_NAME: ${{ vars.SITE_NAME || 'AI Papers Daily' }}
         run: uv run python -m site_builder.build_mkdocs
 

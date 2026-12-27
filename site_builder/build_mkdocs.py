@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from pipeline.writer import parse_article_frontmatter
+from site_builder.build_intel import build_intel_sources
 
 MONTH_DIR_RE = re.compile(r"^\d{6}$")
 ASSETS_SRC_DIR = Path(__file__).resolve().parent / "assets"
@@ -97,6 +98,8 @@ def build_site_sources(
     mkdocs_yml_path: Path = Path("mkdocs.yml"),
     site_name: str = "AI Papers Daily",
     site_url: str = "",
+    intel_dir: Path = Path("intel"),
+    worker_base_url: str = "",
 ) -> dict[str, Any]:
     """Generate docs/ content and mkdocs.yml from papers/YYYYMM/*.md."""
     docs_dir.mkdir(parents=True, exist_ok=True)
@@ -148,6 +151,14 @@ def build_site_sources(
     if month_nav:
         nav.append({"按月份归档": month_nav})
 
+    # Build parallel Research Intelligence Network tabs (isolated from AI Papers Daily)
+    intel_nav, intel_counts = build_intel_sources(
+        intel_dir=intel_dir,
+        docs_dir=docs_dir,
+        worker_base_url=worker_base_url,
+    )
+    nav.extend(intel_nav)
+
     mkdocs_config: dict[str, Any] = {
         "site_name": site_name,
         "docs_dir": str(docs_dir.resolve()) if docs_dir.is_absolute() else str(docs_dir),
@@ -158,6 +169,7 @@ def build_site_sources(
             "language": "zh",
             "features": [
                 "navigation.instant",
+                "navigation.tabs",
                 "navigation.tracking",
                 "navigation.sections",
                 "navigation.top",
@@ -193,10 +205,11 @@ def build_site_sources(
             "pymdownx.details",
             "pymdownx.mark",
         ],
-        "extra_css": ["assets/extra.css"],
+        "extra_css": ["assets/extra.css", "assets/intel-monitor.css"],
         "extra_javascript": [
             "assets/mathjax-on-demand.js",
             "assets/right-toc.js",
+            "assets/intel-monitor.js",
         ],
         "nav": nav,
     }
@@ -211,16 +224,19 @@ def build_site_sources(
         "total_papers": len(records),
         "topics": len(by_topic),
         "months": len(by_month),
+        "intel_counts": intel_counts,
     }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build MkDocs docs/ and mkdocs.yml from papers/.")
+    parser = argparse.ArgumentParser(description="Build MkDocs docs/ and mkdocs.yml from papers/ and intel/.")
     parser.add_argument("--papers-dir", type=Path, default=Path("papers"))
+    parser.add_argument("--intel-dir", type=Path, default=Path("intel"))
     parser.add_argument("--docs-dir", type=Path, default=Path("docs"))
     parser.add_argument("--mkdocs-yml", type=Path, default=Path("mkdocs.yml"))
     parser.add_argument("--site-name", default=os.environ.get("SITE_NAME", "AI Papers Daily"))
     parser.add_argument("--site-url", default=os.environ.get("SITE_BASE_URL", ""))
+    parser.add_argument("--worker-url", default=os.environ.get("WORKER_BASE_URL", ""))
     args = parser.parse_args()
 
     stats = build_site_sources(
@@ -229,6 +245,8 @@ def main() -> None:
         mkdocs_yml_path=args.mkdocs_yml,
         site_name=args.site_name,
         site_url=args.site_url,
+        intel_dir=args.intel_dir,
+        worker_base_url=args.worker_url,
     )
     print(f"[site_builder] Generated docs for {stats['total_papers']} papers ({stats['topics']} topics).")
 

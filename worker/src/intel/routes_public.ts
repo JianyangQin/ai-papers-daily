@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Env } from "../types.js";
-import { buildIntelSnapshot } from "./repo_items.js";
+import { buildIntelSnapshot } from "./snapshot.js";
 
 export function createIntelPublicRouter(): Hono<{ Bindings: Env }> {
   const router = new Hono<{ Bindings: Env }>();

@@ -11,8 +11,13 @@ build/
 docs/index.md
 docs/20*/
 docs/assets/
+docs/monitor/
+docs/grants/
+docs/demands/
+docs/trends/
 mkdocs.yml
 site/
+docker/intel-local/data/
 
 # Node / Cloudflare Worker
 worker/node_modules/
