@@ -4873,6 +4873,56 @@ async function listLatestJobSnapshots(db) {
   return results.map(serializeJobSnapshot);
 }
 
+// src/intel/repo_synthesis.ts
+function serializeSynthesis(row) {
+  return {
+    id: row.id,
+    report_date: row.report_date,
+    headline_zh: row.headline_zh,
+    executive_summary_zh: row.executive_summary_zh,
+    convergences: safeJsonParse(row.convergences_json, []),
+    blindspots: safeJsonParse(row.blindspots_json, []),
+    recommendations: safeJsonParse(row.recommendations_json, []),
+    radar_points: safeJsonParse(row.radar_points_json, []),
+    created_at: row.created_at
+  };
+}
+async function upsertSynthesisReport(db, input) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const id = `syn_${input.report_date.replace(/-/g, "")}`;
+  await db.prepare(
+    `INSERT INTO intel_synthesis_reports (
+         id, report_date, headline_zh, executive_summary_zh,
+         convergences_json, blindspots_json, recommendations_json, radar_points_json, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(report_date) DO UPDATE SET
+         headline_zh = excluded.headline_zh,
+         executive_summary_zh = excluded.executive_summary_zh,
+         convergences_json = excluded.convergences_json,
+         blindspots_json = excluded.blindspots_json,
+         recommendations_json = excluded.recommendations_json,
+         radar_points_json = excluded.radar_points_json,
+         created_at = excluded.created_at`
+  ).bind(
+    id,
+    input.report_date,
+    input.headline_zh,
+    input.executive_summary_zh,
+    JSON.stringify(input.convergences ?? []),
+    JSON.stringify(input.blindspots ?? []),
+    JSON.stringify(input.recommendations ?? []),
+    JSON.stringify(input.radar_points ?? []),
+    now
+  ).run();
+  const row = await db.prepare("SELECT * FROM intel_synthesis_reports WHERE report_date = ?").bind(input.report_date).first();
+  if (!row) throw new Error(`Failed to read back synthesis report: ${input.report_date}`);
+  return serializeSynthesis(row);
+}
+async function getLatestSynthesisReport(db) {
+  const row = await db.prepare("SELECT * FROM intel_synthesis_reports ORDER BY report_date DESC LIMIT 1").first();
+  return row ? serializeSynthesis(row) : null;
+}
+
 // src/intel/routes_sources.ts
 var VALID_ADAPTERS2 = /* @__PURE__ */ new Set([
   "rss",
@@ -5085,6 +5135,23 @@ function createIntelItemsRouter(options = {}) {
     const saved = await ingestJobSnapshots(c.env.DB, body.snapshots || []);
     return c.json({ saved });
   });
+  router.get("/synthesis/latest", async (c) => {
+    const report = await getLatestSynthesisReport(c.env.DB);
+    return c.json({ synthesis: report });
+  });
+  router.post("/synthesis", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if (!body.report_date || !body.headline_zh || !body.executive_summary_zh) {
+      return c.json({ error: "Missing required synthesis fields" }, 400);
+    }
+    const saved = await upsertSynthesisReport(c.env.DB, body);
+    return c.json({ synthesis: saved }, 201);
+  });
   return router;
 }
 
@@ -5107,7 +5174,8 @@ async function buildIntelSnapshot(db) {
     sourcesRes,
     papers14dRes,
     todayCntRow,
-    jobsRadar
+    jobsRadar,
+    latestSynthesis
   ] = await Promise.all([
     db.prepare(
       `SELECT * FROM intel_items
@@ -5142,7 +5210,8 @@ async function buildIntelSnapshot(db) {
     db.prepare("SELECT * FROM intel_sources WHERE status = 'active'").all(),
     db.prepare("SELECT topic FROM papers WHERE published_date >= ?").bind(minus14dIso.slice(0, 10)).all(),
     db.prepare("SELECT COUNT(*) AS cnt FROM intel_items WHERE created_at >= ?").bind(todayStartIso).first(),
-    listLatestJobSnapshots(db)
+    listLatestJobSnapshots(db),
+    getLatestSynthesisReport(db)
   ]);
   const grants = grantsRes.results.map(serializeIntelItem);
   const talents = talentsRes.results.map(serializeIntelItem);
@@ -5243,6 +5312,7 @@ async function buildIntelSnapshot(db) {
     trends,
     deadlines,
     jobs_radar: jobsRadar,
+    synthesis: latestSynthesis,
     topic_pulse: topicPulse,
     related_papers_map: relatedPapersMap,
     source_health_by_group: [...groupMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category_group, v]) => ({ category_group, ...v }))
