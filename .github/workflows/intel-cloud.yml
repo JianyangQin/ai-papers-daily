@@ -1,0 +1,61 @@
+name: Research Intel Cloud Collector
+
+on:
+  schedule:
+    # Twice daily: 01:00 UTC (09:00 CST) & 11:00 UTC (19:00 CST) — isolated from daily-papers.yml
+    - cron: "0 1,11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: intel-cloud
+  cancel-in-progress: false
+
+jobs:
+  collect-public-intel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run cloud public intel pipeline
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+          FAST_MODEL: ${{ secrets.FAST_MODEL }}
+          WRITER_MODEL: ${{ secrets.WRITER_MODEL }}
+          WORKER_BASE_URL: ${{ secrets.WORKER_BASE_URL }}
+          WORKER_API_TOKEN: ${{ secrets.WORKER_API_TOKEN }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+        run: uv run python -m pipeline.intel.run_intel --runtime cloud
+
+      - name: Commit newly archived public guides/reports (if any)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -d intel ]; then
+            git add intel/
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(intel): archive high-value public research intel"
+            git push origin main
+          else
+            echo "No new archived intel markdown files."
+          fi

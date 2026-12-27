@@ -1,0 +1,206 @@
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from pipeline.intel.models import EnrichedIntelItem, RawPost
+from pipeline.models import CandidatePaper, Interest, TrackedEntity
+from pipeline.ranking import match_watchlist
+
+_DEADLINE_RE = re.compile(
+    r"(?:截止|截至|deadline|due)[^0-9]{0,12}(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})",
+    re.IGNORECASE,
+)
+_AMOUNT_RE = re.compile(r"(\d+(?:[-~至]\d+)?\s*(?:万元|万|亿元|美元))")
+
+
+def _extract_json_array(raw: str) -> list[dict[str, Any]]:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    start = text.find("[")
+    end = text.rfind("]")
+    if start == -1 or end == -1 or end <= start:
+        return []
+    try:
+        parsed = json.loads(text[start : end + 1])
+        return parsed if isinstance(parsed, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def _heuristic_enrich(
+    post: RawPost,
+    interests: list[Interest],
+    watchlist: list[TrackedEntity] | None = None,
+) -> EnrichedIntelItem:
+    """Deterministic fallback mirroring pipeline/ranking.py heuristic scoring & watchlist match."""
+    haystack = f"{post.title}\n{post.content[:2000]}".lower()
+    matched_topics: list[str] = list(post.preset_topics)
+    score = 5.2 if post.default_category in {"grant", "demand", "deadline"} else 4.2
+
+    for intr in interests:
+        if intr.status != "active":
+            continue
+        hits = sum(1 for kw in intr.keywords if kw.strip() and kw.lower() in haystack)
+        if hits > 0:
+            if intr.name not in matched_topics:
+                matched_topics.append(intr.name)
+            score += min(hits * 0.8, 2.4) * intr.weight
+
+    # Reuse existing AI Papers Daily watchlist matcher without modifying ranking.py
+    probe = CandidatePaper(
+        arxiv_id="0000.00000",
+        title=post.title,
+        authors=[post.author_or_org] if post.author_or_org else [],
+        abstract=post.content[:1500],
+    )
+    m_authors, m_orgs, watch_bonus = match_watchlist(probe, watchlist)
+    matched_entities = [*m_authors, *m_orgs]
+    score += min(watch_bonus, 2.5) * 0.6
+
+    if post.source_weight > 1.0:
+        score += min((post.source_weight - 1.0) * 1.2, 1.8)
+    score = round(min(score, 10.0), 2)
+
+    deadline = post.deadline_hint
+    if not deadline:
+        m_ddl = _DEADLINE_RE.search(f"{post.title} {post.content[:2500]}")
+        if m_ddl:
+            deadline = f"{int(m_ddl.group(1)):04d}-{int(m_ddl.group(2)):02d}-{int(m_ddl.group(3)):02d}"
+
+    amount = post.funding_amount_hint
+    if not amount:
+        m_amt = _AMOUNT_RE.search(f"{post.title} {post.content[:2500]}")
+        if m_amt:
+            amount = m_amt.group(1).replace(" ", "")
+
+    summary = " ".join(post.content.split())[:220] or post.title
+    return EnrichedIntelItem(
+        url_hash=post.url_hash,
+        category=post.default_category,
+        sub_type=post.sub_type,
+        title_raw=post.title,
+        title_zh=post.title,
+        summary_zh=summary,
+        takeaway_zh=(
+            f"匹配方向「{' / '.join(matched_topics[:2])}」"
+            if matched_topics
+            else f"来自监控源「{post.source_name}」"
+        ),
+        primary_url=post.url,
+        source_id=post.source_id,
+        source_name=post.source_name,
+        channel=post.channel,
+        author_or_org=post.author_or_org,
+        published_at=post.published_at,
+        funder=post.funder_hint,
+        funding_amount=amount,
+        deadline_at=deadline,
+        eligibility=post.eligibility_hint,
+        topics=matched_topics[:4],
+        entities=matched_entities[:6],
+        metrics=dict(post.metrics),
+        score=score,
+        raw_content=post.content,
+    )
+
+
+def enrich_posts(
+    posts: list[RawPost],
+    interests: list[Interest],
+    llm_client: Any,
+    fast_model: str,
+    watchlist: list[TrackedEntity] | None = None,
+    min_keep_score: float = 4.5,
+    batch_size: int = 10,
+) -> list[EnrichedIntelItem]:
+    """Two-step enrichment mirroring AI Papers Daily ranking.py: heuristic -> 10-item FAST_MODEL batch."""
+    if not posts:
+        return []
+
+    topic_names = [i.name for i in interests if i.status == "active"] or ["AI 安全与对齐", "Agent 智能体"]
+    base_items = [_heuristic_enrich(p, interests, watchlist=watchlist) for p in posts]
+
+    # Deadlines from structured ccf-deadlines YAML don't need LLM burning tokens
+    to_llm_indices = [idx for idx, it in enumerate(base_items) if it.category != "deadline"]
+
+    if llm_client is not None:
+        for start in range(0, len(to_llm_indices), batch_size):
+            idxs = to_llm_indices[start : start + batch_size]
+            payload = [
+                {
+                    "url_hash": base_items[i].url_hash,
+                    "default_category": base_items[i].category,
+                    "source": base_items[i].source_name,
+                    "title": base_items[i].title_raw[:200],
+                    "snippet": base_items[i].raw_content[:1200],
+                    "matched_entities": base_items[i].entities,
+                    "deadline_hint": base_items[i].deadline_at,
+                }
+                for i in idxs
+            ]
+            prompt = (
+                "你是服务于国内高校 AI 研究课题组的科研情报分析师。请对以下条目逐条做结构化提炼和价值打分。\n"
+                f"课题组关注研究方向：{json.dumps(topic_names, ensure_ascii=False)}\n"
+                "请严格输出 JSON 数组，每个元素必须包含：\n"
+                "url_hash, is_relevant (bool), category ('grant'|'demand'|'trend'|'policy'), "
+                "title_zh (简洁精准的中文情报标题), summary_zh (100~220字核心事实摘要), "
+                "takeaway_zh (1~2句对课题组的具体启示或立项切入点), "
+                "topics (从上述方向列表选择的数组), funder (资助/发榜方或null), "
+                "funding_amount (经费描述或null), deadline_at ('YYYY-MM-DD'或null), "
+                "eligibility (申报资格简述或null), score (0~10分，面向高校科研与基金申报价值)。\n"
+                f"待分析条目：\n{json.dumps(payload, ensure_ascii=False)}"
+            )
+            try:
+                resp = llm_client.chat.completions.create(
+                    model=fast_model,
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.2,
+                )
+                content = resp.choices[0].message.content or ""
+                parsed = _extract_json_array(content)
+                by_hash = {str(x.get("url_hash", "")): x for x in parsed if isinstance(x, dict)}
+
+                for i in idxs:
+                    it = base_items[i]
+                    res = by_hash.get(it.url_hash)
+                    if not res:
+                        continue
+                    llm_score = float(res.get("score", it.score))
+                    is_rel = bool(res.get("is_relevant", llm_score >= min_keep_score))
+                    if not is_rel or llm_score < min_keep_score:
+                        it.score = llm_score
+                        it.dropped_only = True
+                        continue
+                    cat = str(res.get("category", "")).strip()
+                    if cat in {"grant", "demand", "trend", "policy"}:
+                        it.category = cat
+                    it.title_zh = str(res.get("title_zh") or it.title_zh).strip()
+                    it.summary_zh = str(res.get("summary_zh") or it.summary_zh).strip()
+                    it.takeaway_zh = str(res.get("takeaway_zh") or it.takeaway_zh).strip()
+                    llm_topics = [
+                        str(t).strip()
+                        for t in (res.get("topics") or [])
+                        if str(t).strip() in topic_names
+                    ]
+                    if llm_topics:
+                        it.topics = llm_topics
+                    it.funder = res.get("funder") or it.funder
+                    it.funding_amount = res.get("funding_amount") or it.funding_amount
+                    ddl = str(res.get("deadline_at") or "").strip()
+                    if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", ddl):
+                        it.deadline_at = ddl
+                    it.eligibility = res.get("eligibility") or it.eligibility
+                    it.score = round(llm_score * 0.8 + min(it.score, 10.0) * 0.2, 2)
+            except Exception:
+                # Graceful fallback to heuristic items — mirrors pipeline/ranking.py
+                continue
+
+    for it in base_items:
+        if it.category != "deadline" and it.score < min_keep_score:
+            it.dropped_only = True
+
+    return base_items
