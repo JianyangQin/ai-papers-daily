@@ -28,6 +28,7 @@ from pipeline.intel.processors.cluster import find_cluster_matches
 from pipeline.intel.processors.enricher import enrich_posts
 from pipeline.intel.processors.paper_linker import link_related_papers
 from pipeline.intel.processors.prefilter import prefilter_posts
+from pipeline.intel.processors.synthesizer import generate_cross_stream_synthesis
 
 
 def run_intel_pipeline(
@@ -260,10 +261,23 @@ def run_intel_pipeline(
         all_payload = [*enriched, *merged_items, *dropped_tombstones]
         ingest_summary: dict[str, Any] = {}
         jobs_summary: dict[str, Any] = {}
+        synthesis_headline = ""
         if not dry_run and ic is not None:
             ingest_summary = ic.ingest(all_payload, reports, notify_feishu=True)
             if job_snapshots:
                 jobs_summary = ic.ingest_job_snapshots(job_snapshots)
+            # Generate cross-stream strategic synthesis report combining all modules
+            try:
+                live_snap = ic.get_public_snapshot()
+                syn = generate_cross_stream_synthesis(
+                    snapshot=live_snap,
+                    llm_client=llm,
+                    writer_model=settings.writer_model,
+                )
+                ic.save_synthesis_report(syn)
+                synthesis_headline = syn.get("headline_zh", "")
+            except Exception:
+                pass
 
         return {
             "sources_run": len(sources),
@@ -271,6 +285,7 @@ def run_intel_pipeline(
             "enriched_kept": sum(1 for x in enriched if not x.dropped_only),
             "clustered_merged": len(merged_items),
             "jobs_orgs_synced": len(job_snapshots),
+            "synthesis_headline": synthesis_headline,
             "archived_files": [str(p) for p in archived_paths],
             "reports": [r.to_dict() for r in reports],
             "ingest": ingest_summary,

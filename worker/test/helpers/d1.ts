@@ -29,6 +29,10 @@ const WATCHLIST_TOPICS_SQL = readFileSync(
 );
 const INTEL_SQL = readFileSync(resolve(__dirname, "../../migrations/0004_intel.sql"), "utf8");
 const INTEL_V2_SQL = readFileSync(resolve(__dirname, "../../migrations/0005_intel_v2.sql"), "utf8");
+const INTEL_SYN_SQL = readFileSync(
+  resolve(__dirname, "../../migrations/0006_intel_synthesis.sql"),
+  "utf8"
+);
 
 type SqlParam = string | number | null | Uint8Array;
 
@@ -110,6 +114,7 @@ export function createTestD1(): D1Database {
   sqlite.exec(WATCHLIST_TOPICS_SQL);
   sqlite.exec(INTEL_SQL);
   sqlite.exec(INTEL_V2_SQL);
+  sqlite.exec(INTEL_SYN_SQL);
 
   const d1 = {
     prepare(sql: string) {

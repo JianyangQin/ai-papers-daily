@@ -266,6 +266,7 @@ export interface IntelSnapshotDTO {
   trends: IntelItemDTO[];
   deadlines: IntelItemDTO[];
   jobs_radar: IntelJobSnapshotDTO[];
+  synthesis: import("./repo_synthesis.js").IntelSynthesisDTO | null;
   topic_pulse: Array<{
     topic: string;
     papers_count: number;

@@ -11,6 +11,11 @@ import {
   purgeAllIntelItems,
 } from "./repo_items.js";
 import { type JobSnapshotInput, ingestJobSnapshots, listLatestJobSnapshots } from "./repo_jobs.js";
+import {
+  type SynthesisInput,
+  getLatestSynthesisReport,
+  upsertSynthesisReport,
+} from "./repo_synthesis.js";
 import { applySourceRunReports } from "./repo_sources.js";
 import { createIntelSourcesRouter } from "./routes_sources.js";
 import type { IntelIngestItemInput, SourceRunReport } from "./types.js";
@@ -175,6 +180,25 @@ export function createIntelItemsRouter(
     }
     const saved = await ingestJobSnapshots(c.env.DB, body.snapshots || []);
     return c.json({ saved });
+  });
+
+  router.get("/synthesis/latest", async (c) => {
+    const report = await getLatestSynthesisReport(c.env.DB);
+    return c.json({ synthesis: report });
+  });
+
+  router.post("/synthesis", async (c) => {
+    let body: SynthesisInput;
+    try {
+      body = (await c.req.json()) as SynthesisInput;
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if (!body.report_date || !body.headline_zh || !body.executive_summary_zh) {
+      return c.json({ error: "Missing required synthesis fields" }, 400);
+    }
+    const saved = await upsertSynthesisReport(c.env.DB, body);
+    return c.json({ synthesis: saved }, 201);
   });
 
   return router;

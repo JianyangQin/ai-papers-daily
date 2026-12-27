@@ -1,5 +1,6 @@
 import type { PaperRow } from "../types.js";
 import { listLatestJobSnapshots } from "./repo_jobs.js";
+import { getLatestSynthesisReport } from "./repo_synthesis.js";
 import {
   type IntelItemRow,
   type IntelSnapshotDTO,
@@ -27,6 +28,7 @@ export async function buildIntelSnapshot(db: D1Database): Promise<IntelSnapshotD
     papers14dRes,
     todayCntRow,
     jobsRadar,
+    latestSynthesis,
   ] = await Promise.all([
     db
       .prepare(
@@ -83,6 +85,7 @@ export async function buildIntelSnapshot(db: D1Database): Promise<IntelSnapshotD
       .bind(todayStartIso)
       .first<{ cnt: number }>(),
     listLatestJobSnapshots(db),
+    getLatestSynthesisReport(db),
   ]);
 
   const grants = grantsRes.results.map(serializeIntelItem);
@@ -209,6 +212,7 @@ export async function buildIntelSnapshot(db: D1Database): Promise<IntelSnapshotD
     trends,
     deadlines,
     jobs_radar: jobsRadar,
+    synthesis: latestSynthesis,
     topic_pulse: topicPulse,
     related_papers_map: relatedPapersMap,
     source_health_by_group: [...groupMap.entries()]

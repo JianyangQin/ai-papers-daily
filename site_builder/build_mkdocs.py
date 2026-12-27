@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -14,6 +15,26 @@ from site_builder.build_intel import build_intel_sources
 
 MONTH_DIR_RE = re.compile(r"^\d{6}$")
 ASSETS_SRC_DIR = Path(__file__).resolve().parent / "assets"
+
+
+def _topic_slug(name: str) -> str:
+    ascii_part = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    h = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+    return f"{ascii_part[:24]}-{h}" if ascii_part else f"topic-{h}"
+
+
+def _extract_summary_from_body(body: str) -> str:
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith(">") and ("核心摘要" in s or "摘要" in s):
+            cleaned = re.sub(r"^>\s*\*\*[^*]+\*\*[：:]\s*", "", s).strip()
+            if cleaned:
+                return cleaned
+    for line in body.splitlines():
+        s = line.strip()
+        if s and not s.startswith(("#", ">", "-", "*", "|", "!", "[")):
+            return s[:220]
+    return ""
 
 
 def _scan_papers(papers_dir: Path) -> list[dict[str, Any]]:
@@ -36,7 +57,8 @@ def _scan_papers(papers_dir: Path) -> list[dict[str, Any]]:
             title_zh = title_zh or md_file.stem
             date_str = str(meta.get("date") or f"{month_dir.name[:4]}-{month_dir.name[4:]}-01")
             topic = str(meta.get("topic") or "其他")
-            summary_short = str(meta.get("summary_short") or "")
+            summary_short = str(meta.get("summary_short") or "").strip() or _extract_summary_from_body(body)
+            highlights = str(meta.get("highlights") or "").strip()
             rel = f"{month_dir.name}/{md_file.name}"
             records.append(
                 {
@@ -46,6 +68,7 @@ def _scan_papers(papers_dir: Path) -> list[dict[str, Any]]:
                     "title_zh": title_zh,
                     "topic": topic,
                     "summary_short": summary_short,
+                    "highlights": highlights,
                     "rel_path": rel,
                     "src_path": md_file,
                     "body": body,
@@ -56,35 +79,79 @@ def _scan_papers(papers_dir: Path) -> list[dict[str, Any]]:
     return records
 
 
-def _render_index_md(records: list[dict[str, Any]], site_name: str) -> str:
-    topic_counts: dict[str, int] = defaultdict(int)
-    for r in records:
-        topic_counts[r["topic"]] += 1
+def _render_paper_card(rec: dict[str, Any], link_prefix: str = "../") -> str:
+    href = f"{link_prefix}{rec['rel_path']}"
+    title = rec["title_zh"].replace("[", "\\[").replace("]", "\\]")
+    meta_parts = [f"📅 `{rec['date']}`", f"🏷️ `{rec['topic']}`"]
+    if rec.get("highlights"):
+        meta_parts.append(f"🌟 {rec['highlights']}")
+    summary = rec["summary_short"] or "点击进入查看完整方法拆解、公式推导与实验对比分析。"
+    return (
+        f"### [{title}]({href})\n\n"
+        f"{' · '.join(meta_parts)}\n\n"
+        f"> {summary}\n\n"
+        f"[阅读全文深度解读 →]({href})\n\n---\n"
+    )
 
+
+def _render_topic_hub_md(topic: str, items: list[dict[str, Any]]) -> str:
+    lines = [
+        f"# 🏷️ {topic}",
+        "",
+        f"> 本方向共收录 **{len(items)}** 篇中文深度解读，按发布日期倒序排列。先浏览核心摘要，点击标题进入全文深度拆解。",
+        "",
+    ]
+    for rec in items:
+        lines.append(_render_paper_card(rec, link_prefix="../"))
+    return "\n".join(lines)
+
+
+def _render_month_hub_md(month_label: str, items: list[dict[str, Any]]) -> str:
+    lines = [
+        f"# 📅 {month_label} 论文归档",
+        "",
+        f"> 本月共收录 **{len(items)}** 篇论文深度解读，按日期倒序展示标题与核心摘要。",
+        "",
+    ]
+    by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for rec in items:
+        by_day[rec["date"]].append(rec)
+    for day in sorted(by_day.keys(), reverse=True):
+        lines.append(f"## {day}（{len(by_day[day])} 篇）\n")
+        for rec in by_day[day]:
+            lines.append(_render_paper_card(rec, link_prefix="../"))
+    return "\n".join(lines)
+
+
+def _render_index_md(
+    records: list[dict[str, Any]],
+    by_topic: dict[str, list[dict[str, Any]]],
+    topic_slugs: dict[str, str],
+    site_name: str,
+) -> str:
     lines = [
         f"# {site_name}",
         "",
-        "> 每日自动追踪最新 AI 前沿论文，结合关注方向精选 Top 10 做中文深度解读。",
+        "> 每日自动追踪最新 AI 前沿论文，结合关注方向精选做中文深度解读。点击下方方向进入对应摘要列表页，或在顶部切换「🌐 情报态势总台」「💰 项目与人才申报」「💼 招聘与岗位风向」。",
         "",
-        f"当前共收录 **{len(records)}** 篇论文深度解读，覆盖 **{len(topic_counts)}** 个研究方向。",
+        f"当前共收录 **{len(records)}** 篇论文深度解读，覆盖 **{len(by_topic)}** 个研究方向。",
         "",
-        "## 研究方向概览",
+        "## 按研究方向浏览（点击进入方向摘要列表）",
         "",
     ]
-    if topic_counts:
-        lines.append("| 研究方向 | 已收录篇数 |")
-        lines.append("|---|---:|")
-        for topic, cnt in sorted(topic_counts.items(), key=lambda kv: (-kv[1], kv[0])):
-            lines.append(f"| {topic} | {cnt} |")
+    if by_topic:
+        lines.append("| 研究方向 | 已收录篇数 | 最新更新 |")
+        lines.append("|---|---:|---|")
+        for topic, items in sorted(by_topic.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            slug = topic_slugs[topic]
+            latest_date = items[0]["date"] if items else "-"
+            lines.append(f"| [{topic}](topics/{slug}.md) | {len(items)} | {latest_date} |")
         lines.append("")
 
-    lines.extend(["## 最新论文解读", ""])
+    lines.extend(["## 最新论文速览", ""])
     if records:
-        lines.append("| 日期 | 方向 | 论文解读 |")
-        lines.append("|---|---|---|")
-        for r in records[:100]:
-            safe_title = r["title_zh"].replace("|", "\\|")
-            lines.append(f"| {r['date']} | `{r['topic']}` | [{safe_title}]({r['rel_path']}) |")
+        for r in records[:15]:
+            lines.append(_render_paper_card(r, link_prefix=""))
     else:
         lines.append("暂未发布论文解读，等待首次流水线运行。")
 
@@ -101,12 +168,14 @@ def build_site_sources(
     intel_dir: Path = Path("intel"),
     worker_base_url: str = "",
 ) -> dict[str, Any]:
-    """Generate docs/ content and mkdocs.yml from papers/YYYYMM/*.md."""
+    """Generate docs/ content and mkdocs.yml with clean topic/month hub pages and parallel intel tabs."""
     docs_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clean only generated month directories and docs/assets + docs/index.md (preserve docs/superpowers/)
+    # Clean only generated directories (preserve docs/superpowers/)
     for child in docs_dir.iterdir():
-        if child.is_dir() and (MONTH_DIR_RE.fullmatch(child.name) or child.name == "assets"):
+        if child.is_dir() and (
+            MONTH_DIR_RE.fullmatch(child.name) or child.name in {"assets", "topics", "months"}
+        ):
             shutil.rmtree(child)
     index_file = docs_dir / "index.md"
     if index_file.exists():
@@ -114,7 +183,7 @@ def build_site_sources(
 
     records = _scan_papers(papers_dir)
 
-    # Copy paper bodies (without YAML frontmatter noise or with clean Markdown) into docs/YYYYMM/
+    # Copy paper bodies into docs/YYYYMM/ (exact historical URL paths preserved!)
     for rec in records:
         dest = docs_dir / rec["rel_path"]
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -125,28 +194,39 @@ def build_site_sources(
     if ASSETS_SRC_DIR.exists():
         shutil.copytree(ASSETS_SRC_DIR, assets_dest, dirs_exist_ok=True)
 
-    # Write homepage
-    index_file.write_text(_render_index_md(records, site_name), encoding="utf-8")
-
-    # Build dual nav: by research topic & by month (newest month first)
-    by_topic: dict[str, list[dict[str, str]]] = defaultdict(list)
-    by_month: dict[str, list[dict[str, str]]] = defaultdict(list)
+    # Group papers by topic & month and generate clean middle-pane hub pages
+    by_topic: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_month: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for rec in records:
-        label = f"{rec['date'][5:]} · {rec['title_zh']}"
-        by_topic[rec["topic"]].append({label: rec["rel_path"]})
-        by_month[rec["month_label"]].append({label: rec["rel_path"]})
+        by_topic[rec["topic"]].append(rec)
+        by_month[rec["month_label"]].append(rec)
 
-    topic_nav = [
-        {topic: items}
-        for topic, items in sorted(by_topic.items(), key=lambda kv: (-len(kv[1]), kv[0]))
-    ]
-    month_nav = [
-        {month_label: items}
-        for month_label, items in sorted(by_month.items(), key=lambda kv: kv[0], reverse=True)
-    ]
+    topics_dir = docs_dir / "topics"
+    months_dir = docs_dir / "months"
+    topics_dir.mkdir(parents=True, exist_ok=True)
+    months_dir.mkdir(parents=True, exist_ok=True)
 
-    # Keep AI Papers Daily intact as the first top-level tab with full sidebar (Homepage + Topics + Months)
-    papers_tab_nav: list[Any] = [{"首页": "index.md"}]
+    topic_slugs: dict[str, str] = {}
+    topic_nav: list[dict[str, str]] = []
+    for topic, items in sorted(by_topic.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        slug = _topic_slug(topic)
+        topic_slugs[topic] = slug
+        (topics_dir / f"{slug}.md").write_text(_render_topic_hub_md(topic, items), encoding="utf-8")
+        topic_nav.append({f"{topic} ({len(items)})": f"topics/{slug}.md"})
+
+    month_nav: list[dict[str, str]] = []
+    for month_label, items in sorted(by_month.items(), key=lambda kv: kv[0], reverse=True):
+        (months_dir / f"{month_label}.md").write_text(
+            _render_month_hub_md(month_label, items),
+            encoding="utf-8",
+        )
+        month_nav.append({f"{month_label} ({len(items)})": f"months/{month_label}.md"})
+
+    # Write homepage linking to topic hub pages + latest 15 paper cards
+    index_file.write_text(_render_index_md(records, by_topic, topic_slugs, site_name), encoding="utf-8")
+
+    # Clean left sidebar: only topic names & month names (never cramming dozens of papers into sidebar!)
+    papers_tab_nav: list[Any] = [{"首页概览": "index.md"}]
     if topic_nav:
         papers_tab_nav.append({"按研究方向": topic_nav})
     if month_nav:
@@ -154,7 +234,7 @@ def build_site_sources(
 
     nav: list[Any] = [{"📄 AI Papers Daily": papers_tab_nav}]
 
-    # Build parallel Research Intelligence Network tabs (isolated from AI Papers Daily)
+    # Parallel Research Intelligence Network tabs
     intel_nav, intel_counts = build_intel_sources(
         intel_dir=intel_dir,
         docs_dir=docs_dir,

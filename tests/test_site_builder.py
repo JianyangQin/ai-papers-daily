@@ -72,10 +72,13 @@ def test_build_mkdocs_and_compile_site(tmp_path: Path) -> None:
     assert "按研究方向" in papers_sub_keys
     assert "按月份归档" in papers_sub_keys
 
-    # Verify months are sorted newest first
+    # Verify months are sorted newest first and point to middle-pane hub pages
     month_nav = next(item["按月份归档"] for item in papers_tab if "按月份归档" in item)
     month_labels = [list(m.keys())[0] for m in month_nav]
-    assert month_labels == ["2026-12", "2026-11"]
+    assert month_labels[0].startswith("2026-12")
+    assert month_labels[1].startswith("2026-11")
+    assert (docs_dir / "months" / "2026-12.md").exists()
+    assert any((docs_dir / "topics").glob("*.md"))
 
     # Actually run mkdocs build --strict on the generated site
     proc = subprocess.run(

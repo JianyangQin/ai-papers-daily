@@ -138,3 +138,12 @@ class IntelWorkerClient:
         )
         resp.raise_for_status()
         return resp.json()
+
+    def save_synthesis_report(self, report: dict[str, Any]) -> dict[str, Any]:
+        resp = self._client.post(
+            f"{self.base_url}/api/intel/synthesis",
+            json=report,
+            headers=self._headers(),
+        )
+        resp.raise_for_status()
+        return resp.json()
