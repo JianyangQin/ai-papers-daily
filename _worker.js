@@ -3155,6 +3155,7 @@ function serializeIntelSource(row) {
     runtime: row.runtime,
     channel: row.channel,
     default_category: row.default_category,
+    region: row.region || "\u5168\u7403",
     target: row.target,
     rules: safeJsonParse(row.rules_json, {}),
     topics: safeJsonParse(row.topics_json, []),
@@ -3184,6 +3185,8 @@ function serializeIntelItem(row) {
     archive_md_path: row.archive_md_path,
     source_id: row.source_id,
     channel: row.channel,
+    region: row.region || "\u5168\u7403",
+    scope: row.scope === "frontier" ? "frontier" : "core",
     author_or_org: row.author_or_org,
     published_at: row.published_at,
     funder: row.funder,
@@ -3275,15 +3278,17 @@ async function ingestIntelItems(db, items) {
     await db.prepare(
       `INSERT INTO intel_items (
            id, url_hash, category, sub_type, title_raw, title_zh, summary_zh, takeaway_zh,
-           primary_url, archive_md_path, source_id, channel, author_or_org, published_at,
+           primary_url, archive_md_path, source_id, channel, region, scope, author_or_org, published_at,
            funder, funding_amount, deadline_at, eligibility,
            topics_json, entities_json, related_paper_ids_json, sources_json, metrics_json,
            score, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(url_hash) DO UPDATE SET
            title_zh = excluded.title_zh,
            summary_zh = excluded.summary_zh,
            takeaway_zh = excluded.takeaway_zh,
+           region = excluded.region,
+           scope = excluded.scope,
            archive_md_path = COALESCE(excluded.archive_md_path, intel_items.archive_md_path),
            funder = COALESCE(excluded.funder, intel_items.funder),
            funding_amount = COALESCE(excluded.funding_amount, intel_items.funding_amount),
@@ -3308,6 +3313,8 @@ async function ingestIntelItems(db, items) {
       item.archive_md_path ?? null,
       item.source_id,
       item.channel,
+      item.region || "\u5168\u7403",
+      item.scope || "core",
       item.author_or_org || "",
       item.published_at,
       item.funder ?? null,
@@ -3417,6 +3424,13 @@ async function patchIntelItem(db, id, patch) {
 async function deleteIntelItem(db, id) {
   const res = await db.prepare("DELETE FROM intel_items WHERE id = ?").bind(id).run();
   return Number(res.meta.changes ?? 0) > 0;
+}
+async function purgeAllIntelItems(db, clearSeen = false) {
+  const res = await db.prepare("DELETE FROM intel_items").run();
+  if (clearSeen) {
+    await db.prepare("DELETE FROM intel_seen_urls").run();
+  }
+  return Number(res.meta.changes ?? 0);
 }
 
 // src/intel/feishu_intel_card.ts
@@ -4367,9 +4381,9 @@ async function upsertIntelSource(db, input) {
   const origin = input.source_origin || "api";
   await db.prepare(
     `INSERT INTO intel_sources (
-         id, category_group, name, adapter, runtime, channel, default_category,
+         id, category_group, name, adapter, runtime, channel, default_category, region,
          target, rules_json, topics_json, weight, status, source_origin, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          category_group = excluded.category_group,
          name = excluded.name,
@@ -4377,6 +4391,7 @@ async function upsertIntelSource(db, input) {
          runtime = excluded.runtime,
          channel = excluded.channel,
          default_category = excluded.default_category,
+         region = excluded.region,
          target = excluded.target,
          rules_json = excluded.rules_json,
          topics_json = excluded.topics_json,
@@ -4392,6 +4407,7 @@ async function upsertIntelSource(db, input) {
     runtime,
     input.channel,
     input.default_category,
+    (input.region || "\u5168\u7403").trim(),
     input.target,
     rulesJson,
     topicsJson,
@@ -4416,6 +4432,7 @@ async function patchIntelSource(db, id, patch) {
     ["runtime", "runtime"],
     ["channel", "channel"],
     ["default_category", "default_category"],
+    ["region", "region"],
     ["target", "target"],
     ["weight", "weight"],
     ["status", "status"],
@@ -4503,9 +4520,18 @@ var VALID_ADAPTERS = /* @__PURE__ */ new Set([
   "ccf_ddl",
   "web_search",
   "twitter",
-  "xhs"
+  "xhs",
+  "jobs_ats",
+  "jobs_boss"
 ]);
-var VALID_CATEGORIES = /* @__PURE__ */ new Set(["grant", "demand", "trend", "policy", "deadline"]);
+var VALID_CATEGORIES = /* @__PURE__ */ new Set([
+  "grant",
+  "talent",
+  "demand",
+  "trend",
+  "policy",
+  "deadline"
+]);
 var VALID_STATUSES3 = /* @__PURE__ */ new Set(["active", "paused", "deleted"]);
 var VALID_TRACKING = /* @__PURE__ */ new Set([
   "unreviewed",
@@ -4734,19 +4760,21 @@ async function syncIntelBitableTables(db, env, feishu) {
       }
     }
     const grants = await listIntelItems(db, { category: "grant", limit: 100 });
+    const talents = await listIntelItems(db, { category: "talent", limit: 60 });
     const demands = await listIntelItems(db, { category: "demand", limit: 50 });
     const todayMs = Date.now();
     const pendingGrants = [];
-    for (const item of [...grants, ...demands]) {
+    for (const item of [...grants, ...talents, ...demands]) {
       const daysLeft = item.deadline_at ? Math.ceil((Date.parse(item.deadline_at) - todayMs) / 864e5) : null;
       const remote = remoteByItemId.get(item.id);
+      const catLabel = item.category === "grant" ? "\u9879\u76EE\u7533\u62A5" : item.category === "talent" ? "\u4EBA\u624D\u5E3D\u5B50" : "\u4EA7\u4E1A\u9700\u6C42/\u60AC\u8D4F";
       pendingGrants.push({
         entityId: item.id,
         recordId: remote?.record_id,
         fields: {
           \u60C5\u62A5ID: item.id,
-          \u7C7B\u522B: item.category === "grant" ? "\u9879\u76EE\u7533\u62A5" : "\u4EA7\u4E1A\u9700\u6C42/\u60AC\u8D4F",
-          \u9879\u76EE\u6807\u9898: item.title_zh,
+          \u7C7B\u522B: catLabel,
+          \u9879\u76EE\u6807\u9898: `[${item.region}] ${item.title_zh}`,
           \u8D44\u52A9\u6216\u53D1\u699C\u65B9: item.funder || item.author_or_org,
           \u7ECF\u8D39\u989D\u5EA6: item.funding_amount || "",
           \u622A\u6B62\u65E5\u671F: item.deadline_at || "",
@@ -4771,6 +4799,80 @@ async function syncIntelBitableTables(db, env, feishu) {
   return counts;
 }
 
+// src/intel/repo_jobs.ts
+function serializeJobSnapshot(row) {
+  return {
+    id: row.id,
+    snapshot_date: row.snapshot_date,
+    org_id: row.org_id,
+    org_name: row.org_name,
+    region: row.region || "\u5168\u7403",
+    channel: row.channel || "ats",
+    total_openings: row.total_openings,
+    ai_research_openings: row.ai_research_openings,
+    role_breakdown: safeJsonParse(row.role_breakdown_json, {}),
+    top_jobs: safeJsonParse(row.top_jobs_json, []),
+    trend_summary_zh: row.trend_summary_zh || "",
+    source_url: row.source_url || "",
+    created_at: row.created_at
+  };
+}
+async function ingestJobSnapshots(db, snapshots) {
+  if (!snapshots.length) return 0;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  let saved = 0;
+  for (const s of snapshots) {
+    if (!s.org_id || !s.snapshot_date) continue;
+    const id = `job_${s.snapshot_date.replace(/-/g, "")}_${s.org_id}`;
+    await db.prepare(
+      `INSERT INTO intel_job_snapshots (
+           id, snapshot_date, org_id, org_name, region, channel,
+           total_openings, ai_research_openings, role_breakdown_json,
+           top_jobs_json, trend_summary_zh, source_url, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(snapshot_date, org_id) DO UPDATE SET
+           org_name = excluded.org_name,
+           region = excluded.region,
+           channel = excluded.channel,
+           total_openings = excluded.total_openings,
+           ai_research_openings = excluded.ai_research_openings,
+           role_breakdown_json = excluded.role_breakdown_json,
+           top_jobs_json = excluded.top_jobs_json,
+           trend_summary_zh = excluded.trend_summary_zh,
+           source_url = excluded.source_url,
+           created_at = excluded.created_at`
+    ).bind(
+      id,
+      s.snapshot_date,
+      s.org_id,
+      s.org_name,
+      s.region || "\u5168\u7403",
+      s.channel || "ats",
+      s.total_openings,
+      s.ai_research_openings ?? s.total_openings,
+      JSON.stringify(s.role_breakdown ?? {}),
+      JSON.stringify((s.top_jobs ?? []).slice(0, 12)),
+      s.trend_summary_zh || "",
+      s.source_url || "",
+      now
+    ).run();
+    saved += 1;
+  }
+  return saved;
+}
+async function listLatestJobSnapshots(db) {
+  const { results } = await db.prepare(
+    `SELECT j.* FROM intel_job_snapshots j
+       INNER JOIN (
+         SELECT org_id, MAX(snapshot_date) AS max_date
+         FROM intel_job_snapshots
+         GROUP BY org_id
+       ) latest ON j.org_id = latest.org_id AND j.snapshot_date = latest.max_date
+       ORDER BY j.total_openings DESC`
+  ).all();
+  return results.map(serializeJobSnapshot);
+}
+
 // src/intel/routes_sources.ts
 var VALID_ADAPTERS2 = /* @__PURE__ */ new Set([
   "rss",
@@ -4779,9 +4881,11 @@ var VALID_ADAPTERS2 = /* @__PURE__ */ new Set([
   "ccf_ddl",
   "web_search",
   "twitter",
-  "xhs"
+  "xhs",
+  "jobs_ats",
+  "jobs_boss"
 ]);
-var VALID_CATEGORIES2 = /* @__PURE__ */ new Set(["grant", "demand", "trend", "policy", "deadline"]);
+var VALID_CATEGORIES2 = /* @__PURE__ */ new Set(["grant", "talent", "demand", "trend", "policy", "deadline"]);
 function validateSourceInput(item) {
   if (!item.category_group?.trim()) return "Missing category_group";
   if (!item.name?.trim()) return "Missing name";
@@ -4962,6 +5066,25 @@ function createIntelItemsRouter(options = {}) {
     if (!ok) return c.json({ error: "Intel item not found" }, 404);
     return c.json({ deleted: true, id });
   });
+  router.post("/items/purge", async (c) => {
+    const clearSeen = c.req.query("clear_seen") === "true";
+    const deleted = await purgeAllIntelItems(c.env.DB, clearSeen);
+    return c.json({ purged: deleted, clear_seen: clearSeen });
+  });
+  router.get("/jobs", async (c) => {
+    const snapshots = await listLatestJobSnapshots(c.env.DB);
+    return c.json({ jobs_radar: snapshots });
+  });
+  router.post("/jobs/ingest", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    const saved = await ingestJobSnapshots(c.env.DB, body.snapshots || []);
+    return c.json({ saved });
+  });
   return router;
 }
 
@@ -4975,43 +5098,70 @@ async function buildIntelSnapshot(db) {
   const minus14dIso = new Date(now.getTime() - 14 * 864e5).toISOString();
   const minus30dIso = new Date(now.getTime() - 30 * 864e5).toISOString();
   const todayStartIso = `${todayStr}T00:00:00`;
-  const [grantsRes, demandsRes, trendsRes, deadlinesRes, sourcesRes, papers14dRes, todayCntRow] = await Promise.all([
+  const [
+    grantsRes,
+    talentsRes,
+    demandsRes,
+    trendsRes,
+    deadlinesRes,
+    sourcesRes,
+    papers14dRes,
+    todayCntRow,
+    jobsRadar
+  ] = await Promise.all([
     db.prepare(
       `SELECT * FROM intel_items
-           WHERE category = 'grant' AND (deadline_at IS NULL OR deadline_at >= ?)
-           ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC
-           LIMIT 40`
+         WHERE category = 'grant' AND (deadline_at IS NULL OR deadline_at >= ?)
+         ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC
+         LIMIT 50`
     ).bind(minus7d).all(),
     db.prepare(
       `SELECT * FROM intel_items
-           WHERE category IN ('demand', 'policy') AND published_at >= ?
-           ORDER BY score DESC, published_at DESC
-           LIMIT 40`
+         WHERE category = 'talent' AND (deadline_at IS NULL OR deadline_at >= ?)
+         ORDER BY CASE WHEN deadline_at IS NULL THEN 1 ELSE 0 END ASC, deadline_at ASC, score DESC
+         LIMIT 40`
+    ).bind(minus7d).all(),
+    db.prepare(
+      `SELECT * FROM intel_items
+         WHERE category IN ('demand', 'policy') AND published_at >= ?
+         ORDER BY score DESC, published_at DESC
+         LIMIT 40`
     ).bind(minus30dIso).all(),
     db.prepare(
       `SELECT * FROM intel_items
-           WHERE category = 'trend' AND published_at >= ?
-           ORDER BY published_at DESC, score DESC
-           LIMIT 60`
+         WHERE category = 'trend' AND published_at >= ?
+         ORDER BY published_at DESC, score DESC
+         LIMIT 60`
     ).bind(minus14dIso).all(),
     db.prepare(
       `SELECT * FROM intel_items
-           WHERE category = 'deadline' AND deadline_at >= ? AND deadline_at <= ?
-           ORDER BY deadline_at ASC
-           LIMIT 30`
+         WHERE category = 'deadline' AND deadline_at >= ? AND deadline_at <= ?
+         ORDER BY deadline_at ASC
+         LIMIT 30`
     ).bind(todayStr, plus120d).all(),
     db.prepare("SELECT * FROM intel_sources WHERE status = 'active'").all(),
     db.prepare("SELECT topic FROM papers WHERE published_date >= ?").bind(minus14dIso.slice(0, 10)).all(),
-    db.prepare("SELECT COUNT(*) AS cnt FROM intel_items WHERE created_at >= ?").bind(todayStartIso).first()
+    db.prepare("SELECT COUNT(*) AS cnt FROM intel_items WHERE created_at >= ?").bind(todayStartIso).first(),
+    listLatestJobSnapshots(db)
   ]);
   const grants = grantsRes.results.map(serializeIntelItem);
+  const talents = talentsRes.results.map(serializeIntelItem);
   const demands = demandsRes.results.map(serializeIntelItem);
   const trends = trendsRes.results.map(serializeIntelItem);
   const deadlines = deadlinesRes.results.map(serializeIntelItem);
   const openGrants = grants.filter((g) => !g.deadline_at || g.deadline_at >= todayStr);
-  const closingSoon = openGrants.filter(
+  const openTalents = talents.filter((t) => !t.deadline_at || t.deadline_at >= todayStr);
+  const closingSoon = [...openGrants, ...openTalents].filter(
     (g) => Boolean(g.deadline_at) && g.deadline_at <= plus14d
   );
+  const totalJobOpenings = jobsRadar.reduce((sum, j) => sum + j.total_openings, 0);
+  const regionSet = /* @__PURE__ */ new Set(["\u56FD\u5BB6\u7EA7", "\u5E7F\u4E1C\u7701", "\u6DF1\u5733\u5E02"]);
+  for (const s of sourcesRes.results) {
+    if (s.region && s.region !== "global") regionSet.add(s.region);
+  }
+  for (const it of [...grants, ...talents, ...demands]) {
+    if (it.region && it.region !== "global") regionSet.add(it.region);
+  }
   const groupMap = /* @__PURE__ */ new Map();
   let healthySources = 0;
   for (const s of sourcesRes.results) {
@@ -5079,15 +5229,20 @@ async function buildIntelSnapshot(db) {
     generated_at: now.toISOString(),
     summary: {
       open_grants_count: openGrants.length,
+      open_talents_count: openTalents.length,
       closing_soon_count: closingSoon.length,
       today_new_count: Number(todayCntRow?.cnt ?? 0),
       active_sources_count: sourcesRes.results.length,
-      healthy_sources_count: healthySources
+      healthy_sources_count: healthySources,
+      total_job_openings: totalJobOpenings
     },
+    regions: [...regionSet],
     grants,
+    talents,
     demands,
     trends,
     deadlines,
+    jobs_radar: jobsRadar,
     topic_pulse: topicPulse,
     related_papers_map: relatedPapersMap,
     source_health_by_group: [...groupMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category_group, v]) => ({ category_group, ...v }))

@@ -47,10 +47,15 @@
 
   function renderCard(item, papersMap) {
     var badges = [];
+    if (item.region && item.region !== "global") {
+      badges.push('<span class="intel-badge ok">📍 ' + esc(item.region) + "</span>");
+    }
+    if (item.scope === "frontier") {
+      badges.push('<span class="intel-badge">🚀 跨界新风向</span>');
+    }
     if (item.funder) badges.push('<span class="intel-badge">' + esc(item.funder) + "</span>");
     if (item.funding_amount) badges.push('<span class="intel-badge">' + esc(item.funding_amount) + "</span>");
     if (item.deadline_at) badges.push(daysLeftBadge(item.deadline_at));
-    if (item.channel) badges.push('<span class="intel-badge">' + esc(item.channel) + "</span>");
     if (item.sources && item.sources.length > 1) {
       badges.push('<span class="intel-badge">' + item.sources.length + " 个信源</span>");
     }
@@ -59,7 +64,7 @@
     });
 
     var archiveLink = item.archive_md_path
-      ? ' · <a href="../' + esc(item.archive_md_path.replace(/\.md$/, "/")) + '">深度拆解</a>'
+      ? ' · <a href="../' + esc(item.archive_md_path.replace(/\.md$/, "/")) + '">中文深度拆解</a>'
       : "";
 
     return (
@@ -85,29 +90,38 @@
     );
   }
 
-  function matchesFilter(item, topic, query) {
-    if (topic && topic !== "__all__") {
-      if (!(item.topics || []).includes(topic)) return false;
+  function matchesFilter(item, state) {
+    if (state.region && state.region !== "__all__") {
+      if ((item.region || "全球") !== state.region) return false;
     }
-    if (query) {
+    if (state.scope && state.scope !== "__all__") {
+      if ((item.scope || "core") !== state.scope) return false;
+    }
+    if (state.topic && state.topic !== "__all__") {
+      if (!(item.topics || []).includes(state.topic)) return false;
+    }
+    if (state.query) {
       var blob = (
         (item.title_zh || "") +
         " " +
         (item.summary_zh || "") +
         " " +
+        (item.takeaway_zh || "") +
+        " " +
         (item.funder || "") +
         " " +
-        (item.author_or_org || "")
+        (item.region || "")
       ).toLowerCase();
-      if (blob.indexOf(query) === -1) return false;
+      if (blob.indexOf(state.query) === -1) return false;
     }
     return true;
   }
 
   function renderMonitorHub(root, data) {
-    var state = { topic: "__all__", query: "" };
+    var state = { region: "__all__", scope: "__all__", topic: "__all__", query: "" };
+    var regions = data.regions && data.regions.length ? data.regions : ["国家级", "广东省", "深圳市", "全球"];
     var topicSet = new Set();
-    ["grants", "demands", "trends"].forEach(function (k) {
+    ["grants", "talents", "demands", "trends"].forEach(function (k) {
       (data[k] || []).forEach(function (it) {
         (it.topics || []).forEach(function (t) {
           topicSet.add(t);
@@ -119,107 +133,109 @@
     function draw() {
       var s = data.summary || {};
       var grants = (data.grants || []).filter(function (i) {
-        return matchesFilter(i, state.topic, state.query);
+        return matchesFilter(i, state);
+      });
+      var talents = (data.talents || []).filter(function (i) {
+        return matchesFilter(i, state);
       });
       var demands = (data.demands || []).filter(function (i) {
-        return matchesFilter(i, state.topic, state.query);
+        return matchesFilter(i, state);
       });
       var trends = (data.trends || []).filter(function (i) {
-        return matchesFilter(i, state.topic, state.query);
+        return matchesFilter(i, state);
       });
       var deadlines = data.deadlines || [];
-      var pulse = data.topic_pulse || [];
-      var health = data.source_health_by_group || [];
 
-      var healthHtml = health
-        .map(function (h) {
-          var cls = h.warn > 0 ? "intel-dot warn" : "intel-dot";
-          return (
-            '<span><i class="' +
-            cls +
-            '"></i>' +
-            esc(h.category_group) +
-            " (" +
-            h.healthy +
-            "/" +
-            h.total +
-            ")</span>"
-          );
-        })
-        .join("");
-
-      var pulseHtml = pulse.length
-        ? pulse
-            .map(function (p) {
-              return (
-                '<div class="intel-card"><strong>' +
-                esc(p.topic) +
-                '</strong> · 📄 论文 ' +
-                p.papers_count +
-                " · 📡 风向 " +
-                p.trends_count +
-                " · 💰 基金/需求 " +
-                p.grants_demands_count +
-                "</div>"
-              );
-            })
-            .join("")
-        : '<div class="intel-empty">暂无方向共振统计</div>';
-
-      var ddlHtml = deadlines.length
-        ? deadlines
-            .map(function (d) {
-              return renderCard(d, data.related_papers_map);
-            })
-            .join("")
-        : '<div class="intel-empty">暂无未来 120 天顶会截稿日程</div>';
-
-      var chipsHtml =
+      var regionChips =
+        '<strong style="font-size:0.74rem">📍 地区：</strong>' +
         '<button class="intel-chip ' +
-        (state.topic === "__all__" ? "active" : "") +
-        '" data-topic="__all__">全部方向</button>' +
-        topics
-          .map(function (t) {
+        (state.region === "__all__" ? "active" : "") +
+        '" data-region="__all__">全部地区</button>' +
+        regions
+          .map(function (r) {
             return (
               '<button class="intel-chip ' +
-              (state.topic === t ? "active" : "") +
-              '" data-topic="' +
-              esc(t) +
+              (state.region === r ? "active" : "") +
+              '" data-region="' +
+              esc(r) +
               '">' +
-              esc(t) +
+              esc(r) +
               "</button>"
             );
           })
           .join("");
 
+      var scopeChips =
+        '<strong style="font-size:0.74rem;margin-left:0.6rem">🧭 视野：</strong>' +
+        [
+          ["__all__", "🌐 全域大视野"],
+          ["frontier", "🚀 外部跨界新风向"],
+          ["core", "🎯 匹配核心方向"],
+        ]
+          .map(function (pair) {
+            return (
+              '<button class="intel-chip ' +
+              (state.scope === pair[0] ? "active" : "") +
+              '" data-scope="' +
+              pair[0] +
+              '">' +
+              pair[1] +
+              "</button>"
+            );
+          })
+          .join("");
+
+      var topicChips = topics.length
+        ? '<div class="intel-filters"><strong style="font-size:0.74rem">🏷️ 主题：</strong>' +
+          '<button class="intel-chip ' +
+          (state.topic === "__all__" ? "active" : "") +
+          '" data-topic="__all__">全部</button>' +
+          topics
+            .slice(0, 18)
+            .map(function (t) {
+              return (
+                '<button class="intel-chip ' +
+                (state.topic === t ? "active" : "") +
+                '" data-topic="' +
+                esc(t) +
+                '">' +
+                esc(t) +
+                "</button>"
+              );
+            })
+            .join("") +
+          "</div>"
+        : "";
+
       root.innerHTML =
         '<div class="intel-bar">' +
         '<div class="intel-kpis">' +
-        '<span class="intel-kpi">开放申报项目<strong>' +
+        '<span class="intel-kpi">💰 项目指南<strong>' +
         (s.open_grants_count || 0) +
         "</strong></span>" +
-        '<span class="intel-kpi">14天内截止<strong>' +
-        (s.closing_soon_count || 0) +
+        '<span class="intel-kpi">🏅 人才帽子<strong>' +
+        (s.open_talents_count || 0) +
         "</strong></span>" +
-        '<span class="intel-kpi">今日新增<strong>' +
-        (s.today_new_count || 0) +
-        "</strong></span>" +
-        '<span class="intel-kpi">健康监控源<strong>' +
+        '<span class="intel-kpi">💼 在招岗位<strong><a href="../jobs/">' +
+        (s.total_job_openings || 0) +
+        "</a></strong></span>" +
+        '<span class="intel-kpi">健康源<strong>' +
         (s.healthy_sources_count || 0) +
         "/" +
         (s.active_sources_count || 0) +
         "</strong></span>" +
         "</div>" +
-        '<input class="intel-search" type="search" placeholder="筛选标题/资助方/学者..." value="' +
+        '<input class="intel-search" type="search" placeholder="搜索项目/人才/地区/关键词..." value="' +
         esc(state.query) +
         '"/>' +
-        (healthHtml ? '<div class="intel-health-row">' + healthHtml + "</div>" : "") +
         "</div>" +
         '<div class="intel-filters">' +
-        chipsHtml +
+        regionChips +
+        scopeChips +
         "</div>" +
+        topicChips +
         '<div class="intel-grid">' +
-        '<section class="intel-panel"><div class="intel-panel-head"><span>💰 可申报项目雷达</span><span>' +
+        '<section class="intel-panel"><div class="intel-panel-head"><span>💰 国家与省市项目申报（支持地区筛选）</span><span>' +
         grants.length +
         ' 条</span></div><div class="intel-panel-body">' +
         (grants.length
@@ -228,20 +244,20 @@
                 return renderCard(g, data.related_papers_map);
               })
               .join("")
-          : '<div class="intel-empty">暂无开放申报项目（可通过 /api/intel/sources 或飞书表格管理监控源）</div>') +
+          : '<div class="intel-empty">当前筛选条件下暂无开放科研项目指南</div>') +
         "</div></section>" +
-        '<section class="intel-panel"><div class="intel-panel-head"><span>🏛️ 国家与真实产业需求</span><span>' +
-        demands.length +
+        '<section class="intel-panel"><div class="intel-panel-head"><span>🏅 国家与省市人才帽子雷达（海外优青/博新/珠江/孔雀）</span><span>' +
+        talents.length +
         ' 条</span></div><div class="intel-panel-body">' +
-        (demands.length
-          ? demands
-              .map(function (d) {
-                return renderCard(d, data.related_papers_map);
+        (talents.length
+          ? talents
+              .map(function (t) {
+                return renderCard(t, data.related_papers_map);
               })
               .join("")
-          : '<div class="intel-empty">暂无产业需求与悬赏记录</div>') +
+          : '<div class="intel-empty">当前筛选条件下暂无人才计划通知（可在飞书表格新增目标省市人社/人才局公开栏）</div>') +
         "</div></section>" +
-        '<section class="intel-panel"><div class="intel-panel-head"><span>📡 全球科研风向 &amp; 大牛/招人</span><span>' +
+        '<section class="intel-panel"><div class="intel-panel-head"><span>📡 全球科研与跨界前沿风向（中文提炼）</span><span>' +
         trends.length +
         ' 条</span></div><div class="intel-panel-body">' +
         (trends.length
@@ -252,15 +268,36 @@
               .join("")
           : '<div class="intel-empty">暂无科研风向记录</div>') +
         "</div></section>" +
-        '<section class="intel-panel"><div class="intel-panel-head"><span>⏰ 顶会 CFP 倒计时 &amp; 跨模块共振</span><span>' +
-        deadlines.length +
-        ' 场</span></div><div class="intel-panel-body">' +
-        pulseHtml +
-        ddlHtml +
+        '<section class="intel-panel"><div class="intel-panel-head"><span>🏛️ 国家与产业真需求 &amp; 顶会倒计时</span><span>' +
+        (demands.length + deadlines.length) +
+        ' 条</span></div><div class="intel-panel-body">' +
+        demands
+          .map(function (d) {
+            return renderCard(d, data.related_papers_map);
+          })
+          .join("") +
+        deadlines
+          .slice(0, 10)
+          .map(function (d) {
+            return renderCard(d, data.related_papers_map);
+          })
+          .join("") +
         "</div></section>" +
         "</div>";
 
-      root.querySelectorAll(".intel-chip").forEach(function (btn) {
+      root.querySelectorAll("[data-region]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.region = btn.getAttribute("data-region") || "__all__";
+          draw();
+        });
+      });
+      root.querySelectorAll("[data-scope]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.scope = btn.getAttribute("data-scope") || "__all__";
+          draw();
+        });
+      });
+      root.querySelectorAll("[data-topic]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           state.topic = btn.getAttribute("data-topic") || "__all__";
           draw();
@@ -280,7 +317,10 @@
 
   function renderSingleModule(el, data) {
     var mod = el.getAttribute("data-module");
-    var items = (data && data[mod]) || [];
+    var items =
+      mod === "grants"
+        ? (data.grants || []).concat(data.talents || [])
+        : (data && data[mod]) || [];
     if (!items.length) {
       el.innerHTML = '<div class="intel-empty">实时情报流暂无最新记录。</div>';
       return;
@@ -288,7 +328,7 @@
     el.innerHTML =
       '<div class="intel-panel-body" style="padding:0">' +
       items
-        .slice(0, 20)
+        .slice(0, 25)
         .map(function (it) {
           return renderCard(it, data.related_papers_map);
         })
