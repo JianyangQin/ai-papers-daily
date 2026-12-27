@@ -11,9 +11,9 @@ sources:
     runtime: cloud
     channel: gov
     default_category: grant
-    target: https://www.nsfc.gov.cn/publish/portal0/tab434/
+    target: https://www.nsfc.gov.cn/
     rules:
-      item_selector: "ul li a, .list_con a"
+      item_selector: "a[href*='/p1/3381/']"
       must_keywords: ["指南", "人工智能", "信息科学", "安全", "大模型", "智能体", "专项", "重大", "基金"]
       max_items_per_run: 5
       sub_type: nsfc
@@ -267,7 +267,7 @@ sources:
     runtime: cloud
     channel: github
     default_category: deadline
-    target: https://raw.githubusercontent.com/ccfddl/ccf-deadlines/main/conference/allconf.yml
+    target: https://ccfddl.com/conference/allconf.yml
     rules:
       categories: ["AI", "SC"]
       ranks: ["A", "B"]
