@@ -20,6 +20,7 @@ from pipeline.feishu_card import (
 )
 from pipeline.fetchers.arxiv import fetch_arxiv_papers, fetch_arxiv_papers_by_authors
 from pipeline.fetchers.hf_daily import fetch_hf_daily_papers
+from pipeline.fetchers.venue_classics import fetch_top_venue_papers
 from pipeline.models import (
     CandidatePaper,
     ExtractedPaper,
@@ -149,6 +150,27 @@ def run_daily_pipeline(
                     hf_map,
                     published_ids=published_ids,
                 )
+                # Always blend curated top-venue classics (NeurIPS/ICML/ICLR/USENIX/S&P/CCS/NDSS/AAAI/CVPR/KDD);
+                # when arXiv is quiet (weekends/holidays/timeouts), expand venue pool so daily Top 10 never empties.
+                venue_target = (
+                    max(settings.candidate_pool_size, 35)
+                    if len(raw_candidates) < settings.daily_top_n
+                    else 12
+                )
+                try:
+                    venue_papers = fetch_top_venue_papers(
+                        interests,
+                        published_ids=published_ids,
+                        target_count=venue_target,
+                    )
+                    if venue_papers:
+                        raw_candidates = merge_and_dedup(
+                            [*raw_candidates, *venue_papers],
+                            hf_map,
+                            published_ids=published_ids,
+                        )
+                except Exception as err:
+                    print(f"[daily] Warning: top-venue fetch failed: {err}", file=sys.stderr)
 
             if rank_candidates_fn is not None:
                 ranked = rank_candidates_fn(raw_candidates, interests)
