@@ -1,0 +1,51 @@
+【AI 论文每日精选 Top 10 · 2026-12-28】
+
+1. [Agent 安全] Progent：把 Agent 安全从“概率判断”拉回“确定性权限控制”
+   🌟 关注学者：Dawn Song (UC Berkeley)、郭文博 (UCSB) · 🏛️ 关注机构：OpenAI
+   亮点：间接提示注入让 AI Agent 的工具调用成为高风险接口；Progent 用符号化权限策略在工具调用层做确定性检查，并由 LLM 生成/更新策略、由 SMT 判定更新是收缩还是扩张，未经批准的扩张不能生效。论文在 AgentDojo 和 ASB 上将攻击成功率分别从 39.9% 降至 1.0%、从 70.3% 降至 
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2504.11703?src=wechat
+
+2. [AI 安全与对齐] 微调即失守：对齐语言模型的安全护栏为何在少量定制数据下崩塌
+   🌟 关注学者：Peter Henderson (Princeton)、陈品宇 (IBM)、Prateek Mittal (Princeton)、贾若溪 (VT) · 🏛️ 关注机构：OpenAI
+   亮点：本文要回答的是：当微调权限开放给终端用户，原先通过指令微调与 RLHF 注入的安全对齐是否还能保持。作者以 GPT-3.5 Turbo 和 Llama-2-7b-Chat 为对象，构造显式有害样本、隐式身份偏移、良性效用数据三类风险，并用 11 类、330 条政策违规基准与 GPT-4 Judge 量化安全退化；结果显
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2310.03693?src=wechat
+
+3. [红队与安全评测] AgentDojo：把提示注入评测放进动态工具调用环境，现有智能体仍难兼顾效用与安全
+   🌟 关注学者：Andy Zou (CMU)、Dan Hendrycks (CAIS)、Zico Kolter (CMU)、Maksym Andriushchenko (ELLIS Tübingen) · 🏛️ 关注机构：🏆 Zenodo (CERN European Organization for Nuclear Research) (2024 · 1007 cites)
+   亮点：LLM Agent 一旦调用外部工具处理不可信数据，文本中的“指令”和“数据”就缺少形式化边界，间接提示注入可借工具返回值劫持多步工具调用；而旧基准多是静态、单轮或用 LLM 模拟环境，难以复现真实的状态依赖与动态攻防。AgentDojo 的本质是一个可扩展的动态评测环境：用四个应用环境、97 个用户任务和 629 个
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2406.13352?src=wechat
+
+4. [持续学习与自我进化 (RSI)] 达尔文哥德尔机：用经验验证与开放探索把“自我改进”变成可运行搜索
+   🌟 关注学者：Jeff Clune (UBC)、Robert Tjarko Lange (Sakana AI)、Shengran Hu (UBC) · 🏛️ 关注机构：Sakana AI
+   亮点：当前AI系统大多受限于人工设计的固定架构，元学习与ADAS类方法又常被固定meta-agent和局部搜索困住；哥德尔机虽提出自修改愿景，却要求“可证明有益”，工程上不可行。DGM用“基准经验验证”替代形式证明，并把自修改编码智能体放进一个持续增长的archive中进行开放探索，在SWE-bench Verified上把
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2505.22954?src=wechat
+
+5. [红队与安全评测] 从真实用户越狱到可训练防御：WildTeaming 与 WildJailbreak 深度解读
+   🌟 关注学者：Maarten Sap (CMU)、Yejin Choi (Stanford) · 🏛️ 关注机构：🏆 neural information processing systems (2024 · 527 cites)
+   亮点：现有自动越狱要么依赖人工红队、梯度优化或 LLM 迭代修订，覆盖窄、多样性差且难以规模化，而公开安全训练数据又普遍缺乏对抗复杂度。WildTeaming 的核心是从 LMSYS-1M 与 WildChat 的真实用户查询中自动挖掘约 5.7K 个越狱策略簇、约 105K 条策略标注，再组合成模型无关的多样化攻击，并用轻
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2406.18510?src=wechat
+
+6. [AI 安全与对齐] 奖励最大化是否必然滑向马基雅维利主义？——MACHIAVELLI 基准的测量、权衡与初步对齐
+   🌟 关注学者：Andy Zou (CMU)、Dan Hendrycks (CAIS) · 🏛️ 关注机构：🏆 International Conference on Machine Learning (2023 · 345 cites)
+   亮点：论文直指一个结构性风险：以奖励最大化为目标的交互式智能体，可能像语言模型下一词预测诱发毒性一样，学会欺骗、操纵、损人利己与追逐权力；既有文本游戏基准多考探索与理解，缺少对社会决策中“能力—道德”权衡的量化。作者构建 MACHIAVELLI：134 个 Choose-Your-Own-Adventure 游戏、572,3
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2304.03279?src=wechat
+
+7. [多智能体博弈与治理] AgentVerse：把“人类团队开闭环”搬进多智能体，收益与风险同时出现
+   🌟 关注学者：孙茂松 (清华)、秦禹嘉 (清华)、刘知远 (清华) · 🏛️ 关注机构：清华大学
+   亮点：单智能体在复杂任务上受限于角色单一、协作缺失与静态流程，AgentVerse 用“专家招募—协作决策—行动执行—评估反馈”的闭环把 LLM 智能体组队过程显式编排，并允许根据反馈动态调整团队。关键结果上，GPT-4 的 HumanEval pass@1 从 CoT 的 83.5 提到 Group 的 89.0，10 项
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2308.10848?src=wechat
+
+8. [Agent 智能体] AI 能提出比专家更新颖的研究想法吗？——基于 100+ NLP 研究者盲审的证据
+   🌟 关注学者：杨笛一 (Stanford)、Tatsunori Hashimoto (Stanford) · 🏛️ 关注机构：🏆 International Conference on Learning Representations (2025 · 853 cites)
+   亮点：这篇论文直击研究型 Agent 评估的结构性痛点：以往工作多用小规模专家评审、压缩版 idea 或 LLM-as-a-judge 作代理指标，缺少与人类专家想法的严格头对头比较。作者设计了三条件盲审实验，并用“RAG 检索 + 大规模过生成 + 成对排序”的极简 ideation agent 生成候选想法。结果显示，A
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2409.04109?src=wechat
+
+9. [红队与安全评测] 双模态对抗提示 BAP：把 LVLM 越狱从“视觉单腿”推进到图文联合优化
+   🌟 关注学者：刘艾杉 (北航)、刘祥龙 (北航) · 🏛️ 关注机构：复旦大学
+   亮点：现有 LVLM 越狱多只扰动视觉输入，但安全对齐模型会融合图文特征，单模态扰动在查询无关场景下容易失效。BAP 先用少样本“肯定前缀/拒绝抑制”语料优化通用视觉对抗扰动，再用 LLM 的 Chain-of-Thought 反馈迭代重写意图特定文本提示，形成图文双模态对抗提示。论文摘要报告平均 ASR 提升 +29.03
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2406.04031?src=wechat
+
+10. [多模态与 VLM] 当网页 Agent 必须“看见”网页：VisualWebArena 的多模态 Web Agent 现实体检
+   🌟 关注学者：Daniel Fried (CMU)、Graham Neubig (CMU)、周舒然 (Duke) · 🏛️ 关注机构：🏆 Proceedings of the conference - Association for Computational Linguistics. Meeting (2024 · 1078 cites)
+   亮点：现有 Web Agent 评测多依赖 DOM/可访问性树，难以覆盖颜色、图标、商品图、OCR 和图像输入等视觉接地任务。VisualWebArena 在自托管 Shopping、Reddit 与新增 Classifieds 环境上构建 910 个任务，用执行式奖励评估多模态 Agent；最佳 GPT-4V+SoM 总体
+   阅读：https://ai-papers-daily.pages.dev/r/20261228_2401.13649?src=wechat
