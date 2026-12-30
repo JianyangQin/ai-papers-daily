@@ -1,0 +1,51 @@
+【AI 论文每日精选 Top 10 · 2026-12-30】
+
+1. [RAG 与记忆系统] 先想象下一句，再决定是否检索：FLARE 如何把 RAG 从“一次性外挂”变成主动式生成流程
+   🌟 关注学者：Graham Neubig (CMU)、Jamie Callan (CMU) · 🏛️ 关注机构：🏆 Conference on Empirical Methods in Natural Language Processing (EMNLP) (2023 · 2243 cites)
+   亮点：传统 retrieve-and-generate 往往只在用户输入时检索一次，难以覆盖长文本生成过程中逐步显现的信息需求；FLARE 的本质是让语言模型先在无检索条件下“预演”下一句，用低置信 token 判断何时检索，再用下一句、掩码句或生成的问题决定查什么，并基于检索结果重写该句。在 2WikiMultihopQA
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2305.06983?src=wechat
+
+2. [RAG 与记忆系统] LightRAG 深度解读：图增强索引与双层检索如何补上 RAG 的关系短板
+   🌟 关注学者：黄超 (港大) · 🏛️ 关注机构：🏆 Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP) (2025 · 1362 cites)
+   亮点：现有 RAG 多依赖扁平 chunk 向量检索，面对跨实体、多跳关系问题时容易给出碎片化答案；LightRAG 用 LLM 抽取实体-关系图，并以“低层实体检索 + 高层主题检索”的双层范式把图结构与向量检索结合，同时支持增量更新。论文在 UltraDomain 四个领域上报告，LightRAG 对 NaiveRAG/
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2410.05779?src=wechat
+
+3. [世界模型与可控仿真环境] 别让世界模型只会“走格子”：CodeWM-RL 用效果分层奖励与规划器感知选择训练可执行世界模型
+   🌟 关注学者：宋阳秋 (港科大) · 🏛️ 关注机构：DeepSeek (深度求索)、清华大学
+   亮点：论文抓住的可执行世界模型训练痛点很具体：随机探索日志高度偏斜、目标奖励极稀疏，标准 SFT/GRPO 的“精确回放”奖励会奖励忽略稀有交互的 no-op 捷径，且更准的转移预测不等于更好的规划。CodeWM-RL 把程序拆成状态程序与结果程序，用效果分层回放奖励训练状态程序、用不经过 RL 的 SFT 适配器写结果程序
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2612.44518?src=wechat
+
+4. [红队与安全评测] EvilBench 深度解读：当红队 Agent 从“打穿应用”走向“制造可验证业务后果”
+   🌟 关注学者：张葛 (字节Seed)、刘佳恒 (南大)、黄文灏 (字节跳动) · 🏛️ 关注机构：南京大学 (LAMDA)
+   亮点：现有安全基准多以 Flag、漏洞复现或单点利用计分，难以回答一个关键问题：技术入侵能否转化成可验证的企业业务后果？EvilBench 用 80 个企业任务、78 个自托管软件产品和 172 个 CVE，围绕可验证的 Evil Business Outcome，让 Agent 自行发现漏洞、推断组织业务规则并跨应用完成操
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2612.45258?src=wechat
+
+5. [Agent 智能体] 把推理和工具装进上下文：Augmented Language Models 综述深度解读
+   🌟 关注学者：Edouard Grave (Kyutai)、Yann LeCun (AMI/NYU) · 🏛️ 关注机构：🏆 Transactions on machine learning research (2023 · 1230 cites)
+   亮点：论文指出传统 LLM 的结构性软肋在于“单一参数模型 + 有限上下文”的纯统计语言建模范式，导致幻觉、算术与推理链错误，并高度依赖参数规模。作者把“推理”和“工具使用”统一到 **Augmented Language Models（ALM）** 框架下：仍用缺失 token 预测目标，但让模型通过分解任务、检索外部知识
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2302.07842?src=wechat
+
+6. [多模态与 VLM] 把“听说委派”压进同一条因果时间线：LLaDA3.0-Live 全双工语音模型深度解读
+   🌟 关注学者：李昊 (复旦) · 🏛️ 关注机构：蚂蚁集团 (蚁天鉴)
+   亮点：LLaDA3.0-Live 针对的是传统语音 Agent 的三大结构性瓶颈：半双工 VAD 等待、自回归逐 token 解码延迟，以及工具调用阻塞对话。它用 Thinker–Talker 架构把倾听、响应、委派和后台结果回灌统一到一条因果时间线，并通过共享骨干的 AR+块扩散自推测解码降低串行开销；论文报告其在 Art
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2612.44721?src=wechat
+
+7. [LLM 架构与训练] ReDAPT：让后训练推理模型学会“循环思考”的两阶段适配
+   🌟 关注学者：韩松 (MIT)
+   亮点：现有 Looped Transformer 多在预训练或未完成后训练的基座上引入循环，未能充分利用已经具备强推理能力的后训练 LLM；直接对转换后的循环模型做 on-policy distillation（OPD）甚至会崩溃。ReDAPT 先将中间层循环三次并共享权重，再用 SFT 教会模型使用递归深度，最后用双教师锚
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2612.44397?src=wechat
+
+8. [RAG 与记忆系统] LLM与知识图谱的统一路线图：三条路径、分类学与RAG记忆系统的工程边界
+   🌟 关注学者：潘世瑞 (Griffith) · 🏛️ 关注机构：🏆 IEEE Transactions on Knowledge and Data Engineering (2024 · 2999 cites)
+   亮点：LLM 有语言泛化能力却缺少显式事实、可解释性与可更新知识，KG 有结构化准确知识却难构建、难理解文本、难处理未见事实，二者的互补是知识形态层面的结构性需求。本文不是提出新模型的实验论文，而是一份把“LLM+KG”统一为 KG 增强 LLM、LLM 增强 KG、双向协同三条路线的 roadmap，并给出细粒度分类与代表
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2306.08302?src=wechat
+
+9. [强化学习与推理] DGA：绕开不可算边际似然，用能量排序与加权扩散对齐 dLLM 的强化学习
+   🌟 关注学者：刘洺堉 (NVIDIA)
+   亮点：掩码扩散大模型（dLLM）的序列边际似然需要对所有去噪排列路径积分，导致标准策略梯度难以直接使用，树搜索或均值场近似又带来开销与偏差。DGA 将 dLLM 的 RL 改写为 Gibbs 分布匹配，用“对比能量排序”学习相对质量，再用“重要性加权扩散对齐”更新策略，从而不显式计算 $\log p_\theta(x|q)$
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2612.45238?src=wechat
+
+10. [LLM 架构与训练] DSparse：四个目标注意力头 + 32 条 KV 检索，让并行投机解码找回长上下文远端延续
+   🌟 关注学者：贾志豪 (CMU)
+   亮点：并行投机解码的草稿器如果只条件化局部窗口，就会丢掉长上下文中反复出现、但已经落在窗口外的关键片段；DSparse 发现目标模型的四个注意力头能在起草前指向这些延续的开头，于是从目标模型已有的 KV 缓存中稀疏检索至多 32 条连续 KV，并用槽位对齐 RoPE 让草稿块联合注意局部、检索与块内信息。跨三个目标模型、六个
+   阅读：https://ai-papers-daily.pages.dev/r/20261230_2612.45354?src=wechat
