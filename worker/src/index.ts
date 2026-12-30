@@ -70,6 +70,12 @@ export async function handleScheduled(
     return;
   }
 
+  if (cron === "15 */2 * * *") {
+    // Poll Gmail IMAP every 2 hours via daily-threat-intel.yml (idempotent by Message-ID)
+    await triggerGithubWorkflow(env, "daily-threat-intel.yml", {}, fetchImpl);
+    return;
+  }
+
   const feishu = new FeishuClient(env, fetchImpl);
 
   if (cron === "0 10 * * 5") {

@@ -1,0 +1,82 @@
+name: Daily Threat Intel Pipeline
+
+on:
+  # Triggered every 2 hours (15 */2 * * *) by Cloudflare Worker Cron (worker/wrangler.toml)
+  # via workflow_dispatch for zero-jitter idempotent Gmail IMAP polling.
+  workflow_dispatch:
+    inputs:
+      lookback_days:
+        description: "Days back to search Gmail INBOX (default: 3)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Run without writing files or pushing Feishu cards"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: threat-intel-write
+  cancel-in-progress: false
+
+jobs:
+  run-threat-intel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Fetch threat intel emails and push to Feishu
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER || 'alexqin0924@gmail.com' }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          THREAT_INTEL_SENDER: ${{ vars.THREAT_INTEL_SENDER || 'zenithdc1114@gmail.com' }}
+          SITE_BASE_URL: ${{ secrets.SITE_BASE_URL }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+          FEISHU_INTEL_CHAT_ID: ${{ secrets.FEISHU_INTEL_CHAT_ID }}
+          INPUT_LOOKBACK_DAYS: ${{ github.event.inputs.lookback_days }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          args=()
+          if [ -n "$INPUT_LOOKBACK_DAYS" ]; then
+            args+=(--lookback-days "$INPUT_LOOKBACK_DAYS")
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          uv run python -m pipeline.run_threat_intel "${args[@]}"
+
+      - name: Commit and push archived threat intel
+        if: github.event.inputs.dry_run != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -d threat_intel ]; then
+            echo "No threat_intel directory generated."
+            exit 0
+          fi
+          git add threat_intel/
+          if git diff --cached --quiet; then
+            echo "No new threat intel to commit."
+            exit 0
+          fi
+          git commit -m "chore(threat-intel): archive daily threat intel $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push origin main

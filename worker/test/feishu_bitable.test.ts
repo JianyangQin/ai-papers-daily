@@ -410,6 +410,9 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
       if (url.includes("/actions/workflows/daily-papers.yml/dispatches")) {
         return new Response(null, { status: 204 });
       }
+      if (url.includes("/actions/workflows/daily-threat-intel.yml/dispatches")) {
+        return new Response(null, { status: 204 });
+      }
       const batchCreateMatch = url.match(/\/tables\/([^/]+)\/records\/batch_create/);
       if (batchCreateMatch && (init?.method || "GET") === "POST") {
         const tableId = batchCreateMatch[1];
@@ -532,6 +535,13 @@ describe("Feishu card callbacks, bot commands, and Bitable 3-table sync", () => 
     await handleScheduled("0 0 * * *", env, mockFetch as unknown as typeof fetch);
     expect(mockFetch).toHaveBeenCalledWith(
       expect.stringContaining("/actions/workflows/daily-papers.yml/dispatches"),
+      expect.objectContaining({ method: "POST" })
+    );
+
+    // Verify 2-hour threat intel cron dispatches daily-threat-intel.yml on GitHub Actions
+    await handleScheduled("15 */2 * * *", env, mockFetch as unknown as typeof fetch);
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringContaining("/actions/workflows/daily-threat-intel.yml/dispatches"),
       expect.objectContaining({ method: "POST" })
     );
   });

@@ -38,13 +38,19 @@ class Settings:
     feishu_app_id: str = ""
     feishu_app_secret: str = ""
     feishu_chat_id: str = ""
+    feishu_intel_chat_id: str = ""
     dingtalk_webhook_url: str = ""
     dingtalk_secret: str = ""
+    gmail_user: str = ""
+    gmail_app_password: str = ""
+    threat_intel_sender: str = "zenithdc1114@gmail.com"
+    threat_intel_lookback_days: int = 3
     daily_top_n: int = 10
     candidate_pool_size: int = 25
     selection_mode: str = "auto"
     auto_activate_interests: bool = False
     papers_dir: Path = Path("papers")
+    threat_intel_dir: Path = Path("threat_intel")
     presets_path: Path = Path("config/interests.yaml")
     authors_preset_path: Path = Path("config/authors.yaml")
 
@@ -63,14 +69,20 @@ class Settings:
             feishu_app_id=_env_str("FEISHU_APP_ID"),
             feishu_app_secret=_env_str("FEISHU_APP_SECRET"),
             feishu_chat_id=_env_str("FEISHU_CHAT_ID"),
+            feishu_intel_chat_id=_env_str("FEISHU_INTEL_CHAT_ID"),
             dingtalk_webhook_url=_env_str("DINGTALK_WEBHOOK_URL"),
             dingtalk_secret=_env_str("DINGTALK_SECRET"),
+            gmail_user=_env_str("GMAIL_USER"),
+            gmail_app_password=_env_str("GMAIL_APP_PASSWORD"),
+            threat_intel_sender=_env_str("THREAT_INTEL_SENDER", "zenithdc1114@gmail.com"),
+            threat_intel_lookback_days=_env_int("THREAT_INTEL_LOOKBACK_DAYS", 3),
             daily_top_n=_env_int("DAILY_TOP_N", 10),
             candidate_pool_size=_env_int("CANDIDATE_POOL_SIZE", 25),
             selection_mode=_env_str("SELECTION_MODE", "auto").lower(),
             auto_activate_interests=_env_str("AUTO_ACTIVATE_INTERESTS", "false").lower()
             in {"1", "true", "yes"},
             papers_dir=Path(_env_str("PAPERS_DIR", "papers")),
+            threat_intel_dir=Path(_env_str("THREAT_INTEL_DIR", "threat_intel")),
             presets_path=Path(_env_str("INTERESTS_PRESET_PATH", "config/interests.yaml")),
             authors_preset_path=Path(_env_str("AUTHORS_PRESET_PATH", "config/authors.yaml")),
         )
