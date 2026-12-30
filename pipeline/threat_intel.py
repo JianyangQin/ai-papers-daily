@@ -11,6 +11,7 @@ import imaplib
 from pathlib import Path
 import re
 from typing import Any, Callable
+from urllib.parse import parse_qs, urlparse
 from bs4 import BeautifulSoup, NavigableString, Tag
 import yaml
 
@@ -65,6 +66,21 @@ def _decode_part_text(part: EmailMessage) -> str:
     return payload.decode("utf-8", errors="replace")
 
 
+def _unwrap_redirect_url(href: str) -> str:
+    """Unwrap Gmail/Google redirect wrappers (https://www.google.com/url?q=...) to the direct URL."""
+    cleaned = href.strip()
+    try:
+        parsed = urlparse(cleaned)
+        if parsed.netloc.lower() in {"www.google.com", "google.com"} and parsed.path == "/url":
+            qs = parse_qs(parsed.query)
+            target = (qs.get("q") or qs.get("url") or [""])[0].strip()
+            if target.startswith(("http://", "https://")):
+                return target
+    except Exception:
+        pass
+    return cleaned
+
+
 def _render_html_node(node: Any) -> str:
     if isinstance(node, NavigableString):
         text = str(node).replace("\r\n", "\n").replace("\r", "\n")
@@ -80,7 +96,7 @@ def _render_html_node(node: Any) -> str:
     if name == "hr":
         return "\n\n---\n\n"
     if name == "a":
-        href = str(node.get("href") or "").strip()
+        href = _unwrap_redirect_url(str(node.get("href") or ""))
         label = "".join(_render_html_node(c) for c in node.children).strip()
         if not href or href.lower().startswith(("javascript:", "mailto:")):
             return label
@@ -208,8 +224,9 @@ def make_summary_preview(body_md: str, max_chars: int = 240) -> str:
         line = raw.strip()
         if not line or line == "---":
             continue
-        # Convert [label](url) -> label for compact plain-text summary
+        # Convert [label](url) -> label and strip inline markdown bold/italic markers
         line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        line = line.replace("**", "").replace("__", "")
         line = re.sub(r"^[#>*\-\s]+", "", line).strip()
         if line:
             plain_lines.append(line)
