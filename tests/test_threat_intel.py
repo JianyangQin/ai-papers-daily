@@ -13,6 +13,7 @@ from pipeline.threat_intel import (
     build_threat_intel_card_json,
     discover_local_message_ids,
     fetch_gmail_threat_intel,
+    infer_imap_host,
     parse_email_bytes,
     render_threat_intel_markdown,
 )
@@ -173,3 +174,48 @@ def test_fetch_gmail_imap_and_idempotent_pipeline_and_mkdocs(tmp_path: Path) -> 
     )
     assert proc.returncode == 0, f"mkdocs build failed:\n{proc.stdout}\n{proc.stderr}"
     assert (site_dir / "threat-intel" / "index.html").exists()
+
+
+def test_163_imap_host_inference_and_rfc2971_id_handshake() -> None:
+    assert infer_imap_host("agentsafety_hit@163.com") == "imap.163.com"
+    assert infer_imap_host("alexqin0924@gmail.com") == "imap.gmail.com"
+    assert infer_imap_host("user@custom.org", explicit_host="imap.custom.org") == "imap.custom.org"
+
+    raw = _make_sample_email(msg_id="<m163@gmail.com>")
+    events: list[str] = []
+
+    class _Fake163IMAP:
+        def __init__(self, host: str, port: int) -> None:
+            assert host == "imap.163.com"
+            assert port == 993
+
+        def login(self, user: str, pwd: str):
+            events.append("login")
+            return "OK", [b"ok"]
+
+        def xatom(self, cmd: str, *args):
+            events.append(f"xatom:{cmd}")
+            return "OK", [b"ok"]
+
+        def select(self, mailbox: str, readonly: bool = True):
+            assert "xatom:ID" in events, "163.com requires IMAP ID before SELECT"
+            events.append("select")
+            return "OK", [b"1"]
+
+        def search(self, charset, *criteria):
+            return "OK", [b"1"]
+
+        def fetch(self, num: bytes, parts: str):
+            return "OK", [(b"1 (RFC822 {100})", raw)]
+
+        def logout(self):
+            return "BYE", [b""]
+
+    items = fetch_gmail_threat_intel(
+        gmail_user="agentsafety_hit@163.com",
+        gmail_app_password="163-auth-code",
+        sender="zenithdc1114@gmail.com",
+        imap_factory=lambda h, p: _Fake163IMAP(h, p),
+    )
+    assert len(items) == 1
+    assert events[:3] == ["login", "xatom:ID", "select"]

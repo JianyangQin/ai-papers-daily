@@ -43,8 +43,9 @@ jobs:
 
       - name: Fetch threat intel emails and push to Feishu
         env:
-          GMAIL_USER: ${{ secrets.GMAIL_USER || 'alexqin0924@gmail.com' }}
-          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          IMAP_HOST: ${{ vars.IMAP_HOST || '' }}
+          IMAP_USER: ${{ secrets.IMAP_USER || secrets.GMAIL_USER || 'agentsafety_hit@163.com' }}
+          IMAP_PASSWORD: ${{ secrets.IMAP_PASSWORD || secrets.GMAIL_APP_PASSWORD }}
           THREAT_INTEL_SENDER: ${{ vars.THREAT_INTEL_SENDER || 'zenithdc1114@gmail.com' }}
           SITE_BASE_URL: ${{ secrets.SITE_BASE_URL }}
           FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}

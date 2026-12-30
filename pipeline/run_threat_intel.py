@@ -28,18 +28,21 @@ def run_threat_intel_pipeline(
     if fetch_fn is not None:
         fetched = fetch_fn()
     else:
-        if not settings.gmail_user or not settings.gmail_app_password:
+        imap_user = settings.imap_user or settings.gmail_user
+        imap_password = settings.imap_password or settings.gmail_app_password
+        if not imap_user or not imap_password:
             print(
-                "[threat_intel] GMAIL_USER or GMAIL_APP_PASSWORD not configured; skipping.",
+                "[threat_intel] IMAP_USER or IMAP_PASSWORD not configured; skipping.",
                 file=sys.stderr,
             )
             return []
         fetched = fetch_gmail_threat_intel(
-            gmail_user=settings.gmail_user,
-            gmail_app_password=settings.gmail_app_password,
+            gmail_user=imap_user,
+            gmail_app_password=imap_password,
             sender=settings.threat_intel_sender,
             lookback_days=days,
             site_base_url=settings.site_base_url,
+            imap_host=settings.imap_host,
         )
 
     existing_ids = discover_local_message_ids(settings.threat_intel_dir)

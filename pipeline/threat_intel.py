@@ -274,38 +274,89 @@ def parse_email_bytes(
     )
 
 
+_DOMAIN_IMAP_HOSTS = {
+    "163.com": "imap.163.com",
+    "126.com": "imap.126.com",
+    "yeah.net": "imap.yeah.net",
+    "qq.com": "imap.qq.com",
+    "gmail.com": "imap.gmail.com",
+    "googlemail.com": "imap.gmail.com",
+    "outlook.com": "outlook.office365.com",
+    "hotmail.com": "outlook.office365.com",
+}
+
+
+def infer_imap_host(email_user: str, explicit_host: str = "") -> str:
+    """Resolve IMAP host from explicit override or email domain (163.com, gmail.com, etc.)."""
+    if explicit_host.strip():
+        return explicit_host.strip()
+    if "@" in email_user:
+        domain = email_user.strip().rsplit("@", 1)[-1].lower()
+        if domain in _DOMAIN_IMAP_HOSTS:
+            return _DOMAIN_IMAP_HOSTS[domain]
+    return "imap.gmail.com"
+
+
+def _send_netease_imap_id(conn: Any) -> None:
+    """Send RFC 2971 IMAP ID required by 163.com/126.com/yeah.net before SELECT INBOX."""
+    if "ID" not in imaplib.Commands:
+        imaplib.Commands["ID"] = ("AUTH", "SELECTED")
+    id_args = '("name" "ai-papers-daily" "version" "1.0.0" "vendor" "ai-papers")'
+    if hasattr(conn, "xatom"):
+        conn.xatom("ID", id_args)
+    elif hasattr(conn, "_simple_command"):
+        conn._simple_command("ID", id_args)
+
+
 def fetch_gmail_threat_intel(
     gmail_user: str,
     gmail_app_password: str,
     sender: str = "zenithdc1114@gmail.com",
     lookback_days: int = 3,
     site_base_url: str = "",
+    imap_host: str = "",
     imap_factory: Callable[[str, int], Any] | None = None,
     now: datetime | None = None,
 ) -> list[ThreatIntelItem]:
-    """Fetch recent threat intel emails from Gmail via IMAP SSL."""
+    """Fetch recent threat intel emails via IMAP SSL (supports 163.com, Gmail, QQ, etc.)."""
     if not gmail_user.strip() or not gmail_app_password.strip():
-        raise ValueError("GMAIL_USER and GMAIL_APP_PASSWORD are required for IMAP fetch")
+        raise ValueError("IMAP_USER and IMAP_PASSWORD are required for IMAP fetch")
 
+    host = infer_imap_host(gmail_user, imap_host)
     ref_now = now or datetime.now(timezone.utc)
     since_dt = ref_now - timedelta(days=max(lookback_days, 1))
     since_str = _format_imap_since(since_dt)
 
-    factory = imap_factory or (lambda host, port: imaplib.IMAP4_SSL(host, port))
-    conn = factory("imap.gmail.com", 993)
+    factory = imap_factory or (lambda h, p: imaplib.IMAP4_SSL(h, p))
+    conn = factory(host, 993)
     items: list[ThreatIntelItem] = []
     try:
         conn.login(gmail_user.strip(), gmail_app_password.strip())
+        if host.endswith(("163.com", "126.com", "yeah.net")):
+            _send_netease_imap_id(conn)
+
         status, _ = conn.select("INBOX", readonly=True)
         if status != "OK":
-            raise RuntimeError(f"Failed to select Gmail INBOX: {status}")
+            raise RuntimeError(f"Failed to select INBOX on {host}: {status}")
 
-        # Search by sender and date window
-        typ, data = conn.search(None, "FROM", f'"{sender.strip()}"', "SINCE", since_str)
-        if typ != "OK" or not data or not data[0]:
-            return []
+        # Search by sender + date window; fall back to SINCE-only on servers with strict FROM parsing
+        msg_nums: list[bytes] = []
+        try:
+            typ, data = conn.search(None, "FROM", f'"{sender.strip()}"', "SINCE", since_str)
+            if typ == "OK" and data and data[0]:
+                msg_nums = data[0].split()
+        except Exception:
+            msg_nums = []
 
-        msg_nums = data[0].split()
+        if not msg_nums:
+            try:
+                typ, data = conn.search(None, "SINCE", since_str)
+                if typ == "OK" and data and data[0]:
+                    # Cap fallback scan to the 40 most recent messages in the window
+                    msg_nums = data[0].split()[-40:]
+            except Exception:
+                msg_nums = []
+
         for num in msg_nums:
             f_typ, msg_data = conn.fetch(num, "(RFC822)")
             if f_typ != "OK" or not msg_data:

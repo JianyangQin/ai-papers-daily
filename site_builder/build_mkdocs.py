@@ -190,7 +190,7 @@ def _render_threat_intel_index_md(records: list[dict[str, Any]]) -> str:
         for rec in records[:30]:
             lines.append(_render_threat_intel_card(rec, link_prefix=""))
     else:
-        lines.append("暂未收到新的威胁情报邮件；完成 Gmail 应用专用密码配置后，系统将每 2 小时自动检查并同步归档。")
+        lines.append("暂未收到新的威胁情报邮件；完成邮箱 IMAP 授权码配置后，系统将每 2 小时自动检查并同步归档。")
     lines.append("")
     return "\n".join(lines)
 

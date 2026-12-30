@@ -41,6 +41,9 @@ class Settings:
     feishu_intel_chat_id: str = ""
     dingtalk_webhook_url: str = ""
     dingtalk_secret: str = ""
+    imap_host: str = ""
+    imap_user: str = ""
+    imap_password: str = ""
     gmail_user: str = ""
     gmail_app_password: str = ""
     threat_intel_sender: str = "zenithdc1114@gmail.com"
@@ -72,8 +75,11 @@ class Settings:
             feishu_intel_chat_id=_env_str("FEISHU_INTEL_CHAT_ID"),
             dingtalk_webhook_url=_env_str("DINGTALK_WEBHOOK_URL"),
             dingtalk_secret=_env_str("DINGTALK_SECRET"),
-            gmail_user=_env_str("GMAIL_USER"),
-            gmail_app_password=_env_str("GMAIL_APP_PASSWORD"),
+            imap_host=_env_str("IMAP_HOST"),
+            imap_user=_env_str("IMAP_USER") or _env_str("GMAIL_USER"),
+            imap_password=_env_str("IMAP_PASSWORD") or _env_str("GMAIL_APP_PASSWORD"),
+            gmail_user=_env_str("GMAIL_USER") or _env_str("IMAP_USER"),
+            gmail_app_password=_env_str("GMAIL_APP_PASSWORD") or _env_str("IMAP_PASSWORD"),
             threat_intel_sender=_env_str("THREAT_INTEL_SENDER", "zenithdc1114@gmail.com"),
             threat_intel_lookback_days=_env_int("THREAT_INTEL_LOOKBACK_DAYS", 3),
             daily_top_n=_env_int("DAILY_TOP_N", 10),
