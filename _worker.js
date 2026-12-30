@@ -5885,6 +5885,10 @@ async function handleScheduled(cron, env, fetchImpl) {
     await triggerGithubWorkflow(env, "daily-papers.yml", {}, fetchImpl);
     return;
   }
+  if (cron === "15 */2 * * *") {
+    await triggerGithubWorkflow(env, "daily-threat-intel.yml", {}, fetchImpl);
+    return;
+  }
   const feishu = new FeishuClient(env, fetchImpl);
   if (cron === "0 10 * * 5") {
     const lb = await getLeaderboard(env.DB, "week");
