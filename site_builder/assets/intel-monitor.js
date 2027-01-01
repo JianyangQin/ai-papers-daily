@@ -483,7 +483,7 @@
         filterBar +
         '<div class="intel-panel-body" style="padding:0">' +
         (list.length
-          ? list.slice(0, 35).map(function (it) { return renderCard(it, data.related_papers_map); }).join("")
+          ? list.slice(0, 60).map(function (it) { return renderCard(it, data.related_papers_map); }).join("")
           : '<div class="intel-empty">当前筛选条件下暂无记录。</div>') +
         "</div>";
 

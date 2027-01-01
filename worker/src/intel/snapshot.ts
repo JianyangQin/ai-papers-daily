@@ -52,8 +52,8 @@ export async function buildIntelSnapshot(db: D1Database): Promise<IntelSnapshotD
       .prepare(
         `SELECT * FROM intel_items
          WHERE category IN ('demand', 'policy') AND published_at >= ?
-         ORDER BY score DESC, published_at DESC
-         LIMIT 40`
+         ORDER BY published_at DESC, score DESC
+         LIMIT 60`
       )
       .bind(minus30dIso)
       .all<IntelItemRow>(),

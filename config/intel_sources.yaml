@@ -221,7 +221,7 @@ sources:
     channel: hackernews
     default_category: demand
     region: 全球
-    target: "AI OR agent OR LLM OR MCP OR inference OR robotics"
+    target: "AI"
     rules:
       tags: "(show_hn,ask_hn)"
       min_points: 45
