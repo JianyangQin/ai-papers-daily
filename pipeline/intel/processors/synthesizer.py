@@ -129,6 +129,17 @@ def generate_cross_stream_synthesis(
             }
             for x in ((snapshot.get("grants") or []) + (snapshot.get("talents") or []))[:12]
         ],
+        "policy_and_industry_products": [
+            {
+                "category": x.get("category"),
+                "region": x.get("region"),
+                "org": x.get("funder"),
+                "title": x.get("title_zh"),
+                "summary": (x.get("summary_zh") or "")[:140],
+                "takeaway": (x.get("takeaway_zh") or "")[:100],
+            }
+            for x in (snapshot.get("demands") or [])[:14]
+        ],
         "trends_core_and_frontier": [
             {
                 "scope": x.get("scope"),
@@ -155,7 +166,7 @@ def generate_cross_stream_synthesis(
     }
 
     prompt = (
-        "你是顶级高校 AI 研究院的首席科研战略顾问。请综合下面 5 大模块的真实跨源数据（论文热度、国家/广东/深圳项目与人才指南、全球核心与跨界前沿风向、7大全球AI实验室在招岗位分布、顶会截稿日历），\n"
+        "你是顶级高校 AI 研究院的首席科研战略顾问。请综合下面 6 大模块的真实跨源数据（论文热度、国家/广东/深圳项目与人才指南、国家政策规划与大厂产品落地动态、全球核心与跨界前沿风向、7大全球AI实验室在招岗位分布、顶会截稿日历），\n"
         "生成一份**高度凝练、有真知灼见、直接指导行动**的《科研态势综合研判报告》（绝不要简单复述列表，必须跨源交叉推导！）。\n\n"
         "请严格输出一个 JSON 对象，包含以下字段：\n"
         "1. headline_zh: 一句话总判断（20~40字，犀利点明当前产学研核心变化）；\n"

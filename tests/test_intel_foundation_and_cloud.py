@@ -89,7 +89,7 @@ def test_seed_intel_sources_yaml_covers_all_9_groups():
     groups = {s.category_group for s in sources}
     assert "1_政务公开申报指南" in groups
     assert "2_国家与省市人才帽子" in groups
-    assert "3_产学研基金与企业悬赏" in groups
+    assert "3_国家政策与产业产品需求" in groups
     assert "7_Twitter大牛与机构" in groups
     assert "10_全球大厂与BOSS招聘风向" in groups
     regions = {s.region for s in sources}

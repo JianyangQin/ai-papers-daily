@@ -47,8 +47,17 @@
 
   function renderCard(item, papersMap) {
     var badges = [];
+    if (item.category === "policy") {
+      badges.push('<span class="intel-badge ok">📜 国家政策/战略</span>');
+    } else if (item.category === "demand") {
+      badges.push('<span class="intel-badge ok">🏭 企业产品/产业落地</span>');
+    } else if (item.category === "talent") {
+      badges.push('<span class="intel-badge ok">🏅 人才帽子</span>');
+    } else if (item.category === "grant") {
+      badges.push('<span class="intel-badge">💰 项目申报</span>');
+    }
     if (item.region && item.region !== "global") {
-      badges.push('<span class="intel-badge ok">📍 ' + esc(item.region) + "</span>");
+      badges.push('<span class="intel-badge">📍 ' + esc(item.region) + "</span>");
     }
     if (item.scope === "frontier") {
       badges.push('<span class="intel-badge">🚀 跨界新风向</span>');
@@ -408,7 +417,7 @@
   /* ==================== 各专属 Tab 的交互筛选与明细渲染 ==================== */
   function renderSingleModule(el, data) {
     var mod = el.getAttribute("data-module");
-    var state = { region: "__all__", scope: "__all__", query: "" };
+    var state = { region: "__all__", scope: "__all__", cat: "__all__", query: "" };
     var regions = data.regions && data.regions.length ? data.regions : ["国家级", "广东省", "深圳市", "全球"];
 
     function getRaw() {
@@ -418,6 +427,7 @@
 
     function draw() {
       var list = getRaw().filter(function (it) {
+        if (state.cat !== "__all__" && it.category !== state.cat) return false;
         if (state.region !== "__all__" && (it.region || "全球") !== state.region) return false;
         if (state.scope !== "__all__" && (it.scope || "core") !== state.scope) return false;
         if (state.query) {
@@ -427,8 +437,32 @@
         return true;
       });
 
+      var catChips = "";
+      if (mod === "demands") {
+        catChips = [
+          ["__all__", "🏛️ 全部需求"],
+          ["policy", "📜 国家政策与战略"],
+          ["demand", "🏭 企业产品与产业落地"],
+        ]
+          .map(function (p) {
+            return '<button class="intel-chip ' + (state.cat === p[0] ? "active" : "") + '" data-c="' + p[0] + '">' + p[1] + "</button>";
+          })
+          .join("");
+      } else if (mod === "grants") {
+        catChips = [
+          ["__all__", "📋 全部申报"],
+          ["grant", "💰 项目与产学研基金"],
+          ["talent", "🏅 国家与省市人才帽子"],
+        ]
+          .map(function (p) {
+            return '<button class="intel-chip ' + (state.cat === p[0] ? "active" : "") + '" data-c="' + p[0] + '">' + p[1] + "</button>";
+          })
+          .join("");
+      }
+
       var filterBar =
         '<div class="intel-filters">' +
+        catChips +
         '<button class="intel-chip ' + (state.region === "__all__" ? "active" : "") + '" data-r="__all__">全部地区</button>' +
         regions.map(function (r) {
           return '<button class="intel-chip ' + (state.region === r ? "active" : "") + '" data-r="' + esc(r) + '">📍 ' + esc(r) + "</button>";
@@ -453,6 +487,12 @@
           : '<div class="intel-empty">当前筛选条件下暂无记录。</div>') +
         "</div>";
 
+      el.querySelectorAll("[data-c]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.cat = btn.getAttribute("data-c") || "__all__";
+          draw();
+        });
+      });
       el.querySelectorAll("[data-r]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           state.region = btn.getAttribute("data-r") || "__all__";

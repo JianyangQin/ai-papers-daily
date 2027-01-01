@@ -61,71 +61,136 @@ sources:
     weight: 2.4
     status: active
 
+  # ==================== 3. 国家政策战略 & 企业产品与真实产业落地 ====================
   - id: gov-miit-tech
-    category_group: 1_政务公开申报指南
-    name: 工信部官网-公开科技公告与揭榜任务
+    category_group: 3_国家政策与产业产品需求
+    name: 工信部官网-国家产业战略、行动计划与技术标准
     adapter: html_list
     runtime: cloud
     channel: gov
-    default_category: demand
+    default_category: policy
     region: 国家级
     target: https://www.miit.gov.cn/
     rules:
       item_selector: "a[href*='/art/']"
-      must_keywords: ["人工智能", "大模型", "揭榜", "安全", "标准", "征集", "智能体", "算力", "具身", "工业", "软件"]
-      exclude_keywords: ["决算", "预算", "任免", "学习贯彻", "座谈会"]
+      must_keywords: ["人工智能", "大模型", "标准", "行动方案", "规划", "算力", "具身", "智能网联", "工业", "软件", "安全"]
+      exclude_keywords: ["决算", "预算", "任免", "学习贯彻", "座谈会", "申报", "公示", "揭榜", "征集"]
       max_items_per_run: 5
-      sub_type: miit
+      sub_type: national_policy
       funder: 工信部
-    weight: 2.2
+    weight: 2.3
     status: active
 
   - id: demand-cn-industry-gnews
-    category_group: 3_产学研基金与企业悬赏
-    name: 国家与部委AI产业需求（人工智能+/揭榜挂帅/大模型安全标准）
+    category_group: 3_国家政策与产业产品需求
+    name: 国家与省市大力推广政策（国务院/发改委/工信部/网信办规划与行动方案）
     adapter: web_search
     runtime: cloud
     channel: gov
-    default_category: demand
+    default_category: policy
     region: 国家级
-    target: '("人工智能+" OR "揭榜挂帅" OR "大模型安全标准" OR "工信部人工智能") ("需求" OR "场景" OR "指南" OR "专项" OR "征集")'
+    target: '("国务院" OR "发改委" OR "工信部" OR "网信办" OR "最高法" OR "深圳市" OR "广东省") ("人工智能+" OR "算力基础设施" OR "具身智能" OR "低空经济" OR "数据要素" OR "行业标准") ("行动方案" OR "行动计划" OR "实施意见" OR "规划" OR "印发" OR "意见") -申报 -揭榜 -公示 -中标'
     rules:
       max_items_per_run: 8
-      sub_type: national_demand
-      funder: 国家部委/产业政策
-    weight: 2.3
-    status: active
-
-  - id: demand-enterprise-bounty-gnews
-    category_group: 3_产学研基金与企业悬赏
-    name: 大厂真实难题悬赏与产学研开放课题（华为茶思屋/CCF犀牛鸟/蚂蚁/阿里）
-    adapter: web_search
-    runtime: cloud
-    channel: enterprise
-    default_category: demand
-    region: 国家级
-    target: '("华为" "火花奖" OR "茶思屋" OR "CCF-腾讯犀牛鸟" OR "CCF-蚂蚁" OR "CCF-华为胡杨林" OR "产学研合作基金") ("申报" OR "课题" OR "揭榜" OR "难题")'
-    rules:
-      max_items_per_run: 8
-      sub_type: enterprise_demand
-      funder: 产学研/大厂悬赏
-    weight: 2.3
+      sub_type: national_policy
+      funder: 国家与地方产业政策
+    weight: 2.4
     status: active
 
   - id: policy-ai-security-global
-    category_group: 3_产学研基金与企业悬赏
-    name: 全球AI安全标准、合规新规与真实智能体安全事件
+    category_group: 3_国家政策与产业产品需求
+    name: 全球AI治理法规、国家算力战略与国际技术标准（NIST/EU AI Act）
     adapter: web_search
     runtime: cloud
     channel: web
     default_category: policy
     region: 全球
-    target: '(NIST AI safety OR "EU AI Act" OR "agent security" vulnerability OR "prompt injection" CVE OR "MCP security")'
+    target: '("EU AI Act" OR "NIST" AI OR "AI regulation" OR "sovereign AI" OR "AI infrastructure" policy) ("standard" OR "framework" OR "enforcement" OR "investment")'
     rules:
       max_items_per_run: 6
-      sub_type: ai_policy_security
-      funder: 国际安全标准/事件
+      sub_type: global_policy
+      funder: 国际法规与标准
     weight: 2.0
+    status: active
+
+  - id: industry-cn-products-gnews
+    category_group: 3_国家政策与产业产品需求
+    name: 国内头部大厂产品发布、核心业务布局与产业落地动态
+    adapter: web_search
+    runtime: cloud
+    channel: enterprise
+    default_category: demand
+    region: 国家级
+    target: '("华为" OR "阿里" OR "字节" OR "腾讯" OR "百度" OR "DeepSeek" OR "宇树" OR "比亚迪") ("发布" OR "推出" OR "上线" OR "量产" OR "战略" OR "投入") ("大模型" OR "智能体" OR "Agent" OR "AI芯片" OR "人形机器人" OR "自动驾驶" OR "算力") -火花奖 -申报 -课题 -揭榜'
+    rules:
+      max_items_per_run: 8
+      sub_type: cn_enterprise_product
+      funder: 国内产业与大厂动态
+    weight: 2.4
+    status: active
+
+  - id: industry-global-products-gnews
+    category_group: 3_国家政策与产业产品需求
+    name: 全球科技巨头产品路线、AI芯片算力与企业级生产落地
+    adapter: web_search
+    runtime: cloud
+    channel: enterprise
+    default_category: demand
+    region: 全球
+    target: '("OpenAI" OR "Anthropic" OR "NVIDIA" OR "Google" OR "Microsoft" OR "Meta" OR "Amazon") ("launches" OR "announces" OR "roadmap" OR "enterprise" OR "data center" OR "AI agent" OR "production") AI'
+    rules:
+      max_items_per_run: 8
+      sub_type: global_enterprise_product
+      funder: 全球产业与大厂动态
+    weight: 2.2
+    status: active
+
+  - id: industry-nvidia-blog
+    category_group: 3_国家政策与产业产品需求
+    name: NVIDIA 官方博客（AI 算力基建、具身仿真与行业规模化落地）
+    adapter: rss
+    runtime: cloud
+    channel: enterprise
+    default_category: demand
+    region: 全球
+    target: https://blogs.nvidia.com/feed/
+    rules:
+      max_items_per_run: 5
+      sub_type: enterprise_engineering
+      funder: NVIDIA
+    weight: 2.0
+    status: active
+
+  - id: industry-aws-ml-blog
+    category_group: 3_国家政策与产业产品需求
+    name: AWS 机器学习与企业级 Agent 生产架构实践博客
+    adapter: rss
+    runtime: cloud
+    channel: enterprise
+    default_category: demand
+    region: 全球
+    target: https://aws.amazon.com/blogs/machine-learning/feed/
+    rules:
+      max_items_per_run: 5
+      sub_type: enterprise_engineering
+      funder: AWS
+    weight: 1.9
+    status: active
+
+  - id: demand-enterprise-bounty-gnews
+    category_group: 1_政务公开申报指南
+    name: 产学研合作基金与企业开放课题申报（CCF犀牛鸟/胡杨林/蚂蚁/茶思屋）
+    adapter: web_search
+    runtime: cloud
+    channel: enterprise
+    default_category: grant
+    region: 国家级
+    target: '("CCF-腾讯犀牛鸟" OR "CCF-蚂蚁" OR "CCF-华为胡杨林" OR "产学研合作基金" OR "茶思屋") ("申报指南" OR "课题征集" OR "基金申报")'
+    rules:
+      max_items_per_run: 6
+      sub_type: ccf_fund
+      funder: 产学研联合基金
+    weight: 2.2
     status: active
 
   # ==================== 2. 国家与省市人才帽子雷达（海外优青/博新/珠江/鹏城孔雀） ====================
@@ -199,9 +264,9 @@ sources:
     weight: 2.4
     status: active
 
-  # ==================== 3. 产学研联合基金 & 企业悬赏 ====================
+  # ==================== 3B. 产学研联合基金（归入项目申报） ====================
   - id: ccf-enterprise-funds
-    category_group: 3_产学研基金与企业悬赏
+    category_group: 1_政务公开申报指南
     name: CCF 产学研合作基金公开专栏（犀牛鸟/胡杨林/蚂蚁/松果等）
     adapter: html_list
     runtime: cloud
@@ -219,12 +284,12 @@ sources:
     status: active
 
   - id: huawei-chaspark-challenges
-    category_group: 3_产学研基金与企业悬赏
-    name: 华为黄大年茶思屋-公开难题揭榜与火花奖
+    category_group: 1_政务公开申报指南
+    name: 华为黄大年茶思屋-公开难题揭榜与产学研课题
     adapter: chaspark
     runtime: cloud
     channel: enterprise
-    default_category: demand
+    default_category: grant
     region: 国家级
     target: https://www.chaspark.com/#/challenges
     rules:
