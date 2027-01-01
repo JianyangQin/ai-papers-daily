@@ -4939,8 +4939,14 @@ var VALID_ADAPTERS2 = /* @__PURE__ */ new Set([
   "chaspark",
   "ccf_ddl",
   "web_search",
+  "gov_policy",
+  "hackernews",
   "twitter",
   "xhs",
+  "zhihu",
+  "bilibili",
+  "jianyu",
+  "douyin",
   "jobs_ats",
   "jobs_boss"
 ]);
