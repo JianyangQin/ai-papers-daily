@@ -177,20 +177,36 @@ sources:
     weight: 1.9
     status: active
 
+  - id: grant-cn-scene-bounty-gnews
+    category_group: 1_政务公开申报指南
+    name: 国家与省市“人工智能+”场景清单/联合攻关/揭榜挂帅项目征集
+    adapter: web_search
+    runtime: cloud
+    channel: gov
+    default_category: grant
+    region: 国家级
+    target: '("人工智能+" OR "场景清单" OR "开放场景") ("联合攻关" OR "重点项目清单" OR "征集" OR "揭榜挂帅")'
+    rules:
+      max_items_per_run: 8
+      sub_type: scene_bounty
+      funder: 省市工信/科创部门
+    weight: 2.3
+    status: active
+
   - id: demand-enterprise-bounty-gnews
     category_group: 1_政务公开申报指南
-    name: 产学研合作基金与企业开放课题申报（CCF犀牛鸟/胡杨林/蚂蚁/茶思屋）
+    name: 产学研合作基金与企业难题揭榜（CCF犀牛鸟/胡杨林/蚂蚁/华为茶思屋/火花奖）
     adapter: web_search
     runtime: cloud
     channel: enterprise
     default_category: grant
     region: 国家级
-    target: '("CCF-腾讯犀牛鸟" OR "CCF-蚂蚁" OR "CCF-华为胡杨林" OR "产学研合作基金" OR "茶思屋") ("申报指南" OR "课题征集" OR "基金申报")'
+    target: '("CCF-腾讯犀牛鸟" OR "CCF-蚂蚁" OR "CCF-华为胡杨林" OR "华为" "难题揭榜" OR "茶思屋" OR "产学研合作基金") ("申报指南" OR "课题" OR "揭榜" OR "基金" OR "专项" OR "火花奖")'
     rules:
-      max_items_per_run: 6
+      max_items_per_run: 8
       sub_type: ccf_fund
-      funder: 产学研联合基金
-    weight: 2.2
+      funder: 产学研联合基金/大厂悬赏
+    weight: 2.3
     status: active
 
   # ==================== 2. 国家与省市人才帽子雷达（海外优青/博新/珠江/鹏城孔雀） ====================
