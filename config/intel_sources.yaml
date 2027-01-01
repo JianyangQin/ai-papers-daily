@@ -63,21 +63,69 @@ sources:
 
   - id: gov-miit-tech
     category_group: 1_政务公开申报指南
-    name: 工信部科技司-公开公告与揭榜任务
+    name: 工信部官网-公开科技公告与揭榜任务
     adapter: html_list
     runtime: cloud
     channel: gov
     default_category: demand
     region: 国家级
-    target: https://www.miit.gov.cn/jgsj/kjs/wjfb/index.html
+    target: https://www.miit.gov.cn/
     rules:
-      item_selector: "ul li a, .clist_con a"
-      must_keywords: ["人工智能", "大模型", "揭榜", "安全", "标准", "征集", "智能体"]
-      exclude_keywords: ["决算", "预算", "任免"]
+      item_selector: "a[href*='/art/']"
+      must_keywords: ["人工智能", "大模型", "揭榜", "安全", "标准", "征集", "智能体", "算力", "具身", "工业", "软件"]
+      exclude_keywords: ["决算", "预算", "任免", "学习贯彻", "座谈会"]
       max_items_per_run: 5
       sub_type: miit
       funder: 工信部
     weight: 2.2
+    status: active
+
+  - id: demand-cn-industry-gnews
+    category_group: 3_产学研基金与企业悬赏
+    name: 国家与部委AI产业需求（人工智能+/揭榜挂帅/大模型安全标准）
+    adapter: web_search
+    runtime: cloud
+    channel: gov
+    default_category: demand
+    region: 国家级
+    target: '("人工智能+" OR "揭榜挂帅" OR "大模型安全标准" OR "工信部人工智能") ("需求" OR "场景" OR "指南" OR "专项" OR "征集")'
+    rules:
+      max_items_per_run: 8
+      sub_type: national_demand
+      funder: 国家部委/产业政策
+    weight: 2.3
+    status: active
+
+  - id: demand-enterprise-bounty-gnews
+    category_group: 3_产学研基金与企业悬赏
+    name: 大厂真实难题悬赏与产学研开放课题（华为茶思屋/CCF犀牛鸟/蚂蚁/阿里）
+    adapter: web_search
+    runtime: cloud
+    channel: enterprise
+    default_category: demand
+    region: 国家级
+    target: '("华为" "火花奖" OR "茶思屋" OR "CCF-腾讯犀牛鸟" OR "CCF-蚂蚁" OR "CCF-华为胡杨林" OR "产学研合作基金") ("申报" OR "课题" OR "揭榜" OR "难题")'
+    rules:
+      max_items_per_run: 8
+      sub_type: enterprise_demand
+      funder: 产学研/大厂悬赏
+    weight: 2.3
+    status: active
+
+  - id: policy-ai-security-global
+    category_group: 3_产学研基金与企业悬赏
+    name: 全球AI安全标准、合规新规与真实智能体安全事件
+    adapter: web_search
+    runtime: cloud
+    channel: web
+    default_category: policy
+    region: 全球
+    target: '(NIST AI safety OR "EU AI Act" OR "agent security" vulnerability OR "prompt injection" CVE OR "MCP security")'
+    rules:
+      max_items_per_run: 6
+      sub_type: ai_policy_security
+      funder: 国际安全标准/事件
+    weight: 2.0
     status: active
 
   # ==================== 2. 国家与省市人才帽子雷达（海外优青/博新/珠江/鹏城孔雀） ====================
@@ -117,6 +165,22 @@ sources:
       sub_type: talent_gd
       funder: 广东省人社厅
     weight: 2.4
+    status: active
+
+  - id: talent-national-gnews
+    category_group: 2_国家与省市人才帽子
+    name: 国家级与省市人才帽子动态（海外优青/博新计划/珠江人才/鹏城孔雀）
+    adapter: web_search
+    runtime: cloud
+    channel: gov
+    default_category: talent
+    region: 国家级
+    target: '("海外优青" OR "博新计划" OR "博士后创新人才支持计划" OR "珠江人才" OR "鹏城孔雀" OR "广东特支计划") ("申报" OR "指南" OR "启动" OR "通知")'
+    rules:
+      max_items_per_run: 8
+      sub_type: talent_radar
+      funder: 国家/省市人才计划
+    weight: 2.5
     status: active
 
   - id: talent-sz-search

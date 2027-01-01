@@ -265,13 +265,18 @@ export async function syncIntelBitableTables(
       const topics = parseTopicsList(fieldText(rec.fields["绑定研究方向"]));
 
       const existing = localMap.get(id);
+      // Only pull remote edits for newly created rows in Bitable or rows already owned by Bitable
+      // (prevents stale Bitable copies from reverting API/seed URL fixes like gov-nsfc-guides)
+      const isBitableOwned = !existing || existing.source_origin === "bitable";
       const remoteChanged =
-        !existing ||
-        existing.name !== name ||
-        existing.target !== target ||
-        existing.status !== status ||
-        existing.category_group !== group ||
-        existing.weight !== weight;
+        isBitableOwned &&
+        (!existing ||
+          existing.name !== name ||
+          existing.target !== target ||
+          existing.status !== status ||
+          existing.category_group !== group ||
+          existing.weight !== weight);
+      const statusToggled = Boolean(existing && !isBitableOwned && existing.status !== status);
 
       if (remoteChanged) {
         const saved = await upsertIntelSource(db, {
@@ -288,6 +293,13 @@ export async function syncIntelBitableTables(
           weight,
           status,
           source_origin: "bitable",
+        });
+        localMap.set(id, saved);
+        counts.sources.pulled += 1;
+      } else if (statusToggled && existing) {
+        const saved = await upsertIntelSource(db, {
+          ...existing,
+          status,
         });
         localMap.set(id, saved);
         counts.sources.pulled += 1;
