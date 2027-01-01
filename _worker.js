@@ -4689,7 +4689,9 @@ async function syncIntelBitableTables(db, env, feishu) {
       );
       const topics = parseTopicsList(fieldText(rec.fields["\u7ED1\u5B9A\u7814\u7A76\u65B9\u5411"]));
       const existing = localMap.get(id);
-      const remoteChanged = !existing || existing.name !== name || existing.target !== target || existing.status !== status || existing.category_group !== group || existing.weight !== weight;
+      const isBitableOwned = !existing || existing.source_origin === "bitable";
+      const remoteChanged = isBitableOwned && (!existing || existing.name !== name || existing.target !== target || existing.status !== status || existing.category_group !== group || existing.weight !== weight);
+      const statusToggled = Boolean(existing && !isBitableOwned && existing.status !== status);
       if (remoteChanged) {
         const saved = await upsertIntelSource(db, {
           id,
@@ -4705,6 +4707,13 @@ async function syncIntelBitableTables(db, env, feishu) {
           weight,
           status,
           source_origin: "bitable"
+        });
+        localMap.set(id, saved);
+        counts.sources.pulled += 1;
+      } else if (statusToggled && existing) {
+        const saved = await upsertIntelSource(db, {
+          ...existing,
+          status
         });
         localMap.set(id, saved);
         counts.sources.pulled += 1;
