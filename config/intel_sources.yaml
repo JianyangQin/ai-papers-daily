@@ -62,6 +62,26 @@ sources:
     status: active
 
   # ==================== 3. 国家政策战略 & 企业产品与真实产业落地 ====================
+  - id: gov-state-council-policy
+    category_group: 3_国家政策与产业产品需求
+    name: 国务院政策文件库-国家正式产业战略与科技政策（gov.cn直连）
+    adapter: gov_policy
+    runtime: cloud
+    channel: gov
+    default_category: policy
+    region: 国家级
+    target: https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json
+    rules:
+      must_keywords: ["人工智能", "算力", "数据", "科技", "标准", "制造", "低空", "机器人", "具身", "数字经济", "创新", "安全", "软件", "芯片", "智能", "产业", "能源", "医疗", "金融", "消费", "粤港澳", "深圳", "广东"]
+      exclude_keywords: ["任免", "放假", "节假日", "批复同意设立", "地名", "污染源"]
+      lookback_days: 45
+      max_items_per_run: 6
+      fetch_detail: true
+      sub_type: state_council_policy
+      funder: 国务院/中国政府网
+    weight: 2.5
+    status: active
+
   - id: gov-miit-tech
     category_group: 3_国家政策与产业产品需求
     name: 工信部官网-国家产业战略、行动计划与技术标准
@@ -175,6 +195,41 @@ sources:
       sub_type: enterprise_engineering
       funder: AWS
     weight: 1.9
+    status: active
+
+  - id: industry-36kr-rss
+    category_group: 3_国家政策与产业产品需求
+    name: 36氪科技与商业动态（大厂产品、业务线调整与产业落地）
+    adapter: rss
+    runtime: cloud
+    channel: enterprise
+    default_category: demand
+    region: 国家级
+    target: https://www.36kr.com/feed
+    rules:
+      max_items_per_run: 8
+      sub_type: cn_tech_media
+      funder: 36氪
+    weight: 2.1
+    status: active
+
+  - id: industry-hn-show-ask
+    category_group: 3_国家政策与产业产品需求
+    name: Hacker News Show/Ask HN（全球一线AI新产品与工程痛点）
+    adapter: hackernews
+    runtime: cloud
+    channel: hackernews
+    default_category: demand
+    region: 全球
+    target: "AI OR agent OR LLM OR MCP OR inference OR robotics"
+    rules:
+      tags: "(show_hn,ask_hn)"
+      min_points: 45
+      lookback_days: 14
+      max_items_per_run: 6
+      sub_type: developer_product
+      funder: Hacker News
+    weight: 2.0
     status: active
 
   - id: grant-cn-scene-bounty-gnews
@@ -455,6 +510,134 @@ sources:
       exclude_keywords: ["润色机构", "代写", "卖课", "加V", "保过"]
       sub_type: social_post
     weight: 1.6
+    status: active
+
+  - id: xhs-ai-enterprise-products
+    category_group: 8_小红书科研与人才经验
+    name: 小红书-大厂AI新产品内测与Agent企业落地实测
+    adapter: xhs
+    runtime: local
+    channel: xiaohongshu
+    default_category: demand
+    region: 国家级
+    target: "大厂 AI产品 Agent 落地 实测"
+    rules:
+      min_likes: 30
+      max_detail_notes: 5
+      exclude_keywords: ["卖课", "副业", "变现", "训练营", "加V", "私信领", "暴富"]
+      sub_type: xhs_industry_product
+    weight: 1.8
+    status: active
+
+  - id: xhs-embodied-hardware-trends
+    category_group: 8_小红书科研与人才经验
+    name: 小红书-具身智能/人形机器人/端侧AI产业实测
+    adapter: xhs
+    runtime: local
+    channel: xiaohongshu
+    default_category: demand
+    region: 国家级
+    target: "具身智能 人形机器人 端侧AI 实测"
+    rules:
+      min_likes: 30
+      max_detail_notes: 4
+      exclude_keywords: ["卖课", "带货", "副业", "加V"]
+      sub_type: xhs_industry_product
+    weight: 1.7
+    status: active
+
+  # ==================== 11. 本地深度社媒与政企招投标（知乎/B站/剑鱼标讯/抖音） ====================
+  - id: zhihu-ai-industry-pain
+    category_group: 11_知乎B站标讯与抖音产业需求
+    name: 知乎-一线工程师大模型与Agent企业落地痛点复盘
+    adapter: zhihu
+    runtime: local
+    channel: zhihu
+    default_category: demand
+    region: 国家级
+    target: "大模型 Agent 企业落地 痛点 生产环境"
+    rules:
+      type: all
+      limit: 12
+      min_votes: 20
+      max_items_per_run: 6
+      exclude_keywords: ["培训班", "卖课", "副业", "转行包就业"]
+      sub_type: zhihu_insight
+    weight: 2.1
+    status: active
+
+  - id: zhihu-china-ai-infra
+    category_group: 11_知乎B站标讯与抖音产业需求
+    name: 知乎-国产算力、具身智能与行业AI产品架构讨论
+    adapter: zhihu
+    runtime: local
+    channel: zhihu
+    default_category: demand
+    region: 国家级
+    target: "国产算力 昇腾 具身智能 AI产品 落地"
+    rules:
+      type: all
+      limit: 12
+      min_votes: 20
+      max_items_per_run: 5
+      exclude_keywords: ["培训班", "卖课", "荐股"]
+      sub_type: zhihu_insight
+    weight: 2.0
+    status: active
+
+  - id: bilibili-ai-industry-demos
+    category_group: 11_知乎B站标讯与抖音产业需求
+    name: B站-AI大厂发布会、具身机器人与Agent工程实测（含官方AI大纲）
+    adapter: bilibili
+    runtime: local
+    channel: bilibili
+    default_category: demand
+    region: 国家级
+    target: "AI Agent 具身智能 大厂发布会 实测"
+    rules:
+      limit: 12
+      min_plays: 5000
+      max_items_per_run: 5
+      fetch_summary: true
+      exclude_keywords: ["卖课", "副业", "保姆级赚钱", "标题党"]
+      sub_type: video_demo
+    weight: 1.9
+    status: active
+
+  - id: jianyu-ai-procurement
+    category_group: 11_知乎B站标讯与抖音产业需求
+    name: 剑鱼标讯-政府/国企/医院/银行AI大模型与算力公开招标需求
+    adapter: jianyu
+    runtime: local
+    channel: procurement
+    default_category: demand
+    region: 国家级
+    target: "人工智能 大模型 智能体 算力"
+    rules:
+      limit: 15
+      since_days: 14
+      max_items_per_run: 6
+      exclude_keywords: ["保安", "物业", "保洁", "食堂"]
+      sub_type: public_procurement
+    weight: 2.3
+    status: active
+
+  - id: douyin-ai-industry-trends
+    category_group: 11_知乎B站标讯与抖音产业需求
+    name: 抖音-人工智能新产品、人形机器人与产业应用实拍（高赞过滤）
+    adapter: douyin
+    runtime: local
+    channel: douyin
+    default_category: demand
+    region: 国家级
+    target: "人形机器人 AI新产品 大模型应用"
+    rules:
+      limit: 12
+      min_likes: 300
+      max_items_per_run: 4
+      exclude_keywords: ["卖课", "训练营", "副业", "变现", "暴富", "橱窗", "带货", "加V", "私信领"]
+      sub_type: short_video
+    weight: 1.5
     status: active
 
   # ==================== 9. 顶会截稿与公开补盲 ====================

@@ -4,8 +4,14 @@ export type IntelAdapter =
   | "chaspark"
   | "ccf_ddl"
   | "web_search"
+  | "gov_policy"
+  | "hackernews"
   | "twitter"
   | "xhs"
+  | "zhihu"
+  | "bilibili"
+  | "jianyu"
+  | "douyin"
   | "jobs_ats"
   | "jobs_boss";
 
@@ -17,6 +23,11 @@ export type IntelChannel =
   | "wechat"
   | "twitter"
   | "xiaohongshu"
+  | "zhihu"
+  | "bilibili"
+  | "douyin"
+  | "procurement"
+  | "hackernews"
   | "github"
   | "web"
   | "jobs";
