@@ -1,0 +1,51 @@
+【AI 论文每日精选 Top 10 · 2027-01-02】
+
+1. [LLM 架构与训练] Mamba：用选择性状态空间把“内容感知压缩”写进线性序列模型
+   🌟 关注学者：Albert Gu (CMU/Mamba)、Tri Dao (Princeton) · 🏛️ 关注机构：🏆 NeurIPS (2023 · 15033 cites)
+   亮点：Transformer 的痛点在于长序列上的二次复杂度与推理时难以避免的 KV cache；现有线性注意力、门控卷积和结构化 SSM 虽线性高效，却因线性时不变（LTI）而难以做内容感知的选择与遗忘。Mamba 让 SSM 的 $\Delta,B,C$ 依赖输入，并用硬件感知的 selective scan 融合、并行
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2312.00752?src=wechat
+
+2. [多模态与 VLM] 用纯文本 GPT-4 造多模态指令数据：LLaVA 与视觉指令微调的范式转折
+   🌟 关注学者：李春源 (Meta)、Yong Jae Lee (UW-Madison) · 🏛️ 关注机构：🏆 neural information processing systems (2023 · 14685 cites)
+   亮点：多模态模型长期缺的是“可规模化的视觉指令跟随数据”，以及把视觉特征接入语言指令接口的训练范式。LLaVA 的本质不是复杂新架构，而是用纯文本 GPT-4 将图像-文本对改写成对话、详细描述、复杂推理三类视觉指令数据，再用一个线性投影把 CLIP 视觉编码器接到 Vicuna 上做两阶段指令微调。论文在 LLaVA-Be
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2304.08485?src=wechat
+
+3. [LLM 架构与训练] Qwen2.5 技术报告深度解读：18T tokens、两阶段 RL 与开放权重矩阵的工程化胜利
+   🌟 关注学者：惠彬原 (阿里通义) · 🏛️ 关注机构：阿里/通义
+   亮点：Qwen2.5 要解决的不是单一架构瓶颈，而是 Qwen2 在数据规模、长文本生成、结构化输入输出、工具调用与模型尺寸覆盖上的系统性短板。其方法本质是“更大规模高质量预训练 + 百万级 SFT + 离线 DPO / 在线 GRPO 两阶段 RL + 长上下文渐进扩展”的工程化组合。最关键量化结果是预训练数据从 7T 扩
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2412.15115?src=wechat
+
+4. [持续学习与自我进化 (RSI)] 物理递归自我改进不能只看成功率：Physical RSI Gym 的评测框架与实证解读
+   🌟 关注学者：汪军 (UCL)、张伟楠 (上交) · 🏛️ 关注机构：上海交通大学
+   亮点：物理世界中的递归自我改进（RSI）方法各自依赖私有框架，既有评测又过度关注初末成功率，无法回答“提升是否可持续、是否过拟合/遗忘、先验经验是否能促进后续改进”等关键问题。本文提出 **Physical RSI Gym**，用方法适配器和基准包装器解耦 7 种物理 RSI 方法、12 类可复用服务与 3 个机器人基准，并
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2612.50975?src=wechat
+
+5. [LLM 架构与训练] 从 1.8K 任务到零样本推理：Flan 指令微调如何把“会答题”变成“会听指令”
+   🌟 关注学者：Hyung Won Chung (Meta)、Shayne Longpre (MIT)、William Fedus (Periodic Labs)、Yi Tay (DeepMind) · 🏛️ 关注机构：🏆 Journal of Machine Learning Research (2024 · 6314 cites)
+   亮点：预训练语言模型虽强，却常常不按指令回答、依赖少样本示例，而且普通指令微调会显著损伤链式思维（CoT）推理能力。Flan 的本质是把 1,836 个任务（473 个数据集、146 个任务类别，含 9 个 CoT 数据集）统一为指令微调混合，并系统缩放任务数与模型规模，同时覆盖有/无示例、有/无 CoT 的格式。Flan-
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2210.11416?src=wechat
+
+6. [红队与安全评测] 当准确率不再可信：用“泛化惊喜”审计 AI 的人类期望违背
+   🌟 关注学者：彭博 (RWKV)、Peter Henderson (Princeton)
+   亮点：当前模型卡评测以聚合准确率为主，难以惩罚“刷榜但不迁移”的收益，也无法刻画人类对相似任务表现的合理预期，这正是 Goodhart 定律在 AI 评测中的典型症状。论文提出 101 维人类可感知能力需求空间上的非正系数逻辑回归期望模型，定义逐题与全局“泛化惊喜”（Generalization Surprise），并用 $
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2612.51058?src=wechat
+
+7. [Agent 智能体] Reflex-RUA：用“快慢混合策略 + 可学习包装器”重做机器人 Agent 的执行层
+   🌟 关注学者：李昊 (复旦)、李鸿升 (CUHK)、黄思远 (通研院)
+   亮点：层次化机器人 Agent 的瓶颈不在“有没有大模型”，而在 System 2 与 System 1 之间的接口：S2 频繁查看原始画面导致慢且贵，S1 又常听不懂开放词汇指令、在新场景中停滞。Reflex-RUA 用“ReflexWAM 快策略 + 3D 稀疏路点慢分支”的快慢混合，加两个轻量 VLM 包装器（措辞顾问
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2612.47935?src=wechat
+
+8. [多模态与 VLM] Qwen2.5-VL 深度解读：用原生分辨率、绝对时间与统一结构化接口重做 VLM 底座
+   🌟 关注学者：白帅 (阿里Qwen) · 🏛️ 关注机构：🏆 NeurIPS (2025 · 12002 cites)
+   亮点：Qwen2.5-VL 要解决的是 VLM 在细粒度感知、长视频时间定位、文档结构化解析和真实设备 agent 交互上的“接口不原生”问题：固定分辨率与归一化坐标会丢尺度，按帧数编码时间会丢节奏，文档解析常被拆成多模型流水线。论文的核心做法是把原生动态分辨率 ViT、窗口注意力、绝对时间对齐的 MRoPE、绝对坐标 gr
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2502.13923?src=wechat
+
+9. [持续学习与自我进化 (RSI)] 分数上涨不等于系统变好：Robust-RSI 揭示自主训练中的“修复丢失”
+   🌟 关注学者：张伟楠 (上交) · 🏛️ 关注机构：上海交通大学
+   亮点：自主训练 agent 可以用模型分数驱动搜索，但训练管线中的静默故障不会让训练崩溃，却会随版本继承；现有 RSI 评价只看最终模型，无法判断 agent 是在真正修复管线，还是把错误一起带进下一轮。Robust-RSI 用 116 个可执行 post-training 工作区、80 个静默故障和跨版本隐藏行为探针，把“
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2612.50976?src=wechat
+
+10. [强化学习与推理] 不用 CoT 打分也能做信用分配：符号对称冻结参考扰动信用如何修复 RLVR 的冲突推理
+   🌟 关注学者：周浩 (清华AIR) · 🏛️ 关注机构：中科院
+   亮点：均匀 RLVR 在前提扰动下把“提示耦合步骤”和“模板套话”混在同一标量优势里，负样本更新还会引发熵爆炸；而用 CoT 打分又带来混淆与可监控性风险。论文提出零奖励自由偏差定理，证明在结果无关奖励下符号对称是条件优势中性与零期望同策略梯度的充要条件，并给出无需 CoT 评分、额外 rollout 或额外权重的冻结参考扰
+   阅读：https://ai-papers-daily.pages.dev/r/20270102_2612.51113?src=wechat
