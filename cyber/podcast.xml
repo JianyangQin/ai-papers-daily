@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>网安课堂 · 每日听懂一个网络安全核心知识</title>
+    <link>https://ai-papers-daily.pages.dev/cyber/</link>
+    <atom:link href="https://ai-papers-daily.pages.dev/cyber/podcast.xml" rel="self" type="application/rss+xml" />
+    <language>zh-cn</language>
+    <description>每天 6 分钟单人名师精讲，4 阶段系统打通网络与密码底座、Web/系统攻防、现代安全架构与 AI 大模型安全，专为通勤与睡前听课打造。</description>
+    <itunes:author>网安课堂 · AI Papers Daily</itunes:author>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:category text="Technology" />
+    <lastBuildDate>Sat, 02 Jan 2027 13:07:36 +0000</lastBuildDate>
+    <item>
+      <title>第 01 讲 · 安全世界的基石：CIA 三元组与 STRIDE 威胁建模</title>
+      <link>https://ai-papers-daily.pages.dev/cyber/stage1-foundation/c001-cia-threat-model/</link>
+      <guid isPermaLink="false">cyber-c001-cia-threat-model</guid>
+      <pubDate>Sat, 02 Jan 2027 00:00:00 +0000</pubDate>
+      <description>[第一阶段：网络与密码学底座 · 安全思维入门] 这一讲我们聊安全世界最底层的三块基石：机密性、完整性、可用性，也就是 CIA 三元组。你会明白安全从来不是“全都要”，而是在三者之间做取舍；接着用 STRIDE 六类威胁当“体检清单”，把系统风险拆成可讨论、可验证的条目；最后借真实事故看清：安全不是绝对防御，而是把风险管到可接受的范围。 — 图文讲义与随堂自测：https://ai-papers-daily.pages.dev/cyber/stage1-foundation/c001-cia-threat-model/</description>
+      <itunes:summary>[第一阶段：网络与密码学底座 · 安全思维入门] 这一讲我们聊安全世界最底层的三块基石：机密性、完整性、可用性，也就是 CIA 三元组。你会明白安全从来不是“全都要”，而是在三者之间做取舍；接着用 STRIDE 六类威胁当“体检清单”，把系统风险拆成可讨论、可验证的条目；最后借真实事故看清：安全不是绝对防御，而是把风险管到可接受的范围。 — 图文讲义与随堂自测：https://ai-papers-daily.pages.dev/cyber/stage1-foundation/c001-cia-threat-model/</itunes:summary>
+      <itunes:episode>1</itunes:episode>
+      <itunes:duration>04:40</itunes:duration>
+      <enclosure url="https://ai-papers-daily.pages.dev/media/cyber/c001-cia-threat-model.mp3" length="1679616" type="audio/mpeg" />
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,120 @@
+.cyber-hub-banner {
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  background: rgba(99, 102, 241, 0.06);
+  border-radius: 10px;
+  padding: 0.85rem 1.05rem;
+  margin: 0.9rem 0 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+}
+
+.cyber-podcast-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cyber-copy-rss {
+  cursor: pointer;
+  border: 1px solid var(--md-primary-fg-color);
+  background: transparent;
+  color: var(--md-primary-fg-color);
+  border-radius: 999px;
+  padding: 0.16rem 0.65rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.cyber-copy-rss:hover {
+  background: var(--md-primary-fg-color);
+  color: #fff;
+}
+
+.cyber-player-card {
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.07), rgba(16, 185, 129, 0.05));
+  border-radius: 12px;
+  padding: 0.9rem 1.05rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.cyber-player-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+}
+
+.cyber-player-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.cyber-player-status {
+  font-size: 0.76rem;
+  opacity: 0.82;
+}
+
+.cyber-player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.cyber-btn {
+  cursor: pointer;
+  border: 1px solid rgba(128, 128, 160, 0.35);
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  border-radius: 8px;
+  padding: 0.28rem 0.62rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.cyber-btn:hover {
+  border-color: var(--md-primary-fg-color);
+  color: var(--md-primary-fg-color);
+}
+
+.cyber-btn.primary {
+  background: var(--md-primary-fg-color);
+  border-color: var(--md-primary-fg-color);
+  color: #fff;
+}
+
+.cyber-select {
+  border: 1px solid rgba(128, 128, 160, 0.35);
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  border-radius: 8px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.76rem;
+}
+
+.cyber-sleep-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6366f1;
+  margin-left: auto;
+}
+
+.cyber-script-details {
+  border: 1px solid rgba(128, 128, 160, 0.25);
+  border-radius: 8px;
+  padding: 0.65rem 0.9rem;
+  margin-top: 1.2rem;
+}
+
+.cyber-script-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}

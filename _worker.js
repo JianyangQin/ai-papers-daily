@@ -5353,6 +5353,294 @@ function createIntelPublicRouter() {
   return router;
 }
 
+// src/cyber/types.ts
+function safeParseStringArray(raw2) {
+  if (!raw2) return [];
+  try {
+    const parsed = JSON.parse(raw2);
+    return Array.isArray(parsed) ? parsed.map((x) => String(x)) : [];
+  } catch {
+    return [];
+  }
+}
+function serializeCyberTopic(row) {
+  return {
+    id: row.id,
+    lesson_no: Number(row.lesson_no),
+    stage: row.stage,
+    stage_label: row.stage_label,
+    module: row.module,
+    title: row.title,
+    objectives: safeParseStringArray(row.objectives_json),
+    status: row.status,
+    updated_at: row.updated_at
+  };
+}
+
+// src/cyber/repo_cyber.ts
+async function listCyberTopics(db, filters = {}) {
+  const clauses = [];
+  const binds = [];
+  if (filters.stage) {
+    clauses.push("stage = ?");
+    binds.push(filters.stage);
+  }
+  if (filters.status) {
+    clauses.push("status = ?");
+    binds.push(filters.status);
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const { results } = await db.prepare(`SELECT * FROM cyber_topics ${where} ORDER BY lesson_no ASC`).bind(...binds).all();
+  return results.map(serializeCyberTopic);
+}
+async function upsertCyberTopic(db, input) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const status = input.status ?? "pending";
+  const objectivesJson = JSON.stringify(input.objectives ?? []);
+  await db.prepare(
+    `INSERT INTO cyber_topics (id, lesson_no, stage, stage_label, module, title, objectives_json, status, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         lesson_no = excluded.lesson_no,
+         stage = excluded.stage,
+         stage_label = excluded.stage_label,
+         module = excluded.module,
+         title = excluded.title,
+         objectives_json = excluded.objectives_json,
+         status = CASE WHEN cyber_topics.status = 'published' THEN 'published' ELSE excluded.status END,
+         updated_at = excluded.updated_at`
+  ).bind(
+    input.id,
+    input.lesson_no,
+    input.stage,
+    input.stage_label,
+    input.module,
+    input.title,
+    objectivesJson,
+    status,
+    now
+  ).run();
+  const row = await db.prepare("SELECT * FROM cyber_topics WHERE id = ?").bind(input.id).first();
+  if (!row) throw new Error(`Failed to read cyber_topic ${input.id}`);
+  return serializeCyberTopic(row);
+}
+async function patchCyberTopic(db, id, patch) {
+  const existing = await db.prepare("SELECT * FROM cyber_topics WHERE id = ?").bind(id).first();
+  if (!existing) return null;
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  await db.prepare(
+    `UPDATE cyber_topics
+       SET lesson_no = ?, stage = ?, stage_label = ?, module = ?, title = ?, objectives_json = ?, status = ?, updated_at = ?
+       WHERE id = ?`
+  ).bind(
+    patch.lesson_no ?? existing.lesson_no,
+    patch.stage ?? existing.stage,
+    patch.stage_label ?? existing.stage_label,
+    patch.module ?? existing.module,
+    patch.title ?? existing.title,
+    patch.objectives !== void 0 ? JSON.stringify(patch.objectives) : existing.objectives_json,
+    patch.status ?? existing.status,
+    now,
+    id
+  ).run();
+  const updated = await db.prepare("SELECT * FROM cyber_topics WHERE id = ?").bind(id).first();
+  return updated ? serializeCyberTopic(updated) : null;
+}
+async function deleteCyberTopic(db, id) {
+  const res = await db.prepare("DELETE FROM cyber_topics WHERE id = ?").bind(id).run();
+  return (res.meta?.changes ?? 0) > 0;
+}
+async function listCyberLessons(db, limit = 100) {
+  const safeLimit = Math.max(1, Math.min(limit, 300));
+  const { results } = await db.prepare("SELECT * FROM cyber_lessons ORDER BY lesson_no DESC LIMIT ?").bind(safeLimit).all();
+  return results;
+}
+async function upsertCyberLesson(db, input) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  await db.prepare(
+    `INSERT INTO cyber_lessons (
+         id, lesson_no, topic_id, stage, stage_label, module, title, summary_zh,
+         audio_filename, audio_url, audio_duration_sec, audio_size_bytes, audio_status,
+         site_url, published_date, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         title = excluded.title,
+         summary_zh = excluded.summary_zh,
+         audio_filename = excluded.audio_filename,
+         audio_url = excluded.audio_url,
+         audio_duration_sec = excluded.audio_duration_sec,
+         audio_size_bytes = excluded.audio_size_bytes,
+         audio_status = excluded.audio_status,
+         site_url = excluded.site_url,
+         published_date = excluded.published_date`
+  ).bind(
+    input.id,
+    input.lesson_no,
+    input.topic_id,
+    input.stage,
+    input.stage_label,
+    input.module ?? "",
+    input.title,
+    input.summary_zh,
+    input.audio_filename ?? null,
+    input.audio_url ?? null,
+    Number(input.audio_duration_sec ?? 0),
+    Number(input.audio_size_bytes ?? 0),
+    input.audio_status ?? "ready",
+    input.site_url ?? "",
+    input.published_date,
+    now
+  ).run();
+  await db.prepare("UPDATE cyber_topics SET status = 'published', updated_at = ? WHERE id = ?").bind(now, input.topic_id).run();
+  const row = await db.prepare("SELECT * FROM cyber_lessons WHERE id = ?").bind(input.id).first();
+  if (!row) throw new Error(`Failed to read cyber_lesson ${input.id}`);
+  return row;
+}
+
+// src/cyber/routes_cyber.ts
+var VALID_TOPIC_STATUSES = /* @__PURE__ */ new Set(["pending", "published", "skipped"]);
+var SAFE_AUDIO_FILENAME_RE = /^[a-zA-Z0-9._-]+\.mp3$/;
+var DEFAULT_RELEASE_TAG = "cyber-class-audio";
+function createCyberApiRouter() {
+  const router = new Hono3();
+  router.get("/topics", async (c) => {
+    const topics = await listCyberTopics(c.env.DB, {
+      stage: c.req.query("stage") || void 0,
+      status: c.req.query("status") || void 0
+    });
+    return c.json({ topics });
+  });
+  router.post("/topics", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if ("topics" in body && Array.isArray(body.topics)) {
+      let upserted = 0;
+      for (const t of body.topics) {
+        if (!t.id || !t.title || !Number.isInteger(t.lesson_no)) {
+          return c.json({ error: `Invalid cyber topic entry: ${t.id ?? ""}` }, 400);
+        }
+        await upsertCyberTopic(c.env.DB, t);
+        upserted += 1;
+      }
+      return c.json({ upserted }, 201);
+    }
+    const single = body;
+    if (!single.id || !single.title || !Number.isInteger(single.lesson_no)) {
+      return c.json({ error: "Missing required topic fields (id, lesson_no, title)" }, 400);
+    }
+    const saved = await upsertCyberTopic(c.env.DB, single);
+    return c.json({ topic: saved }, 201);
+  });
+  router.patch("/topics/:id", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if (body.status && !VALID_TOPIC_STATUSES.has(body.status)) {
+      return c.json({ error: `Invalid status: ${body.status}` }, 400);
+    }
+    const updated = await patchCyberTopic(c.env.DB, c.req.param("id"), body);
+    if (!updated) return c.json({ error: "Cyber topic not found" }, 404);
+    return c.json({ topic: updated });
+  });
+  router.delete("/topics/:id", async (c) => {
+    const ok = await deleteCyberTopic(c.env.DB, c.req.param("id"));
+    if (!ok) return c.json({ error: "Cyber topic not found" }, 404);
+    return c.json({ deleted: true, id: c.req.param("id") });
+  });
+  router.get("/lessons", async (c) => {
+    const limit = Number(c.req.query("limit") || 100);
+    const lessons = await listCyberLessons(c.env.DB, Number.isFinite(limit) ? limit : 100);
+    return c.json({ lessons });
+  });
+  router.post("/lessons", async (c) => {
+    let body;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid JSON body" }, 400);
+    }
+    if (!body.id || !body.topic_id || !body.title || !body.published_date) {
+      return c.json({ error: "Missing required lesson fields" }, 400);
+    }
+    const saved = await upsertCyberLesson(c.env.DB, body);
+    return c.json({ lesson: saved }, 201);
+  });
+  return router;
+}
+function createCyberPublicRouter() {
+  const router = new Hono3();
+  router.get("/catalog", async (c) => {
+    const [topics, lessons] = await Promise.all([
+      listCyberTopics(c.env.DB),
+      listCyberLessons(c.env.DB, 200)
+    ]);
+    c.header("Cache-Control", "public, max-age=120");
+    return c.json({
+      generated_at: (/* @__PURE__ */ new Date()).toISOString(),
+      total_topics: topics.length,
+      published_count: lessons.length,
+      topics,
+      lessons
+    });
+  });
+  return router;
+}
+function createCyberMediaRouter(options = {}) {
+  const router = new Hono3();
+  const fetchImpl = options.fetchImpl ?? fetch;
+  router.get("/:filename", async (c) => {
+    const filename = c.req.param("filename");
+    if (!SAFE_AUDIO_FILENAME_RE.test(filename) || filename.includes("..")) {
+      return c.json({ error: "Invalid audio filename" }, 400);
+    }
+    const repo = (c.env.GITHUB_REPO || "JianyangQin/ai-papers-daily").trim();
+    const upstreamUrl = `https://github.com/${repo}/releases/download/${DEFAULT_RELEASE_TAG}/${encodeURIComponent(
+      filename
+    )}`;
+    const reqHeaders = new Headers({
+      "User-Agent": "ai-papers-daily-cyber-media-proxy/1.0"
+    });
+    const rangeHeader = c.req.header("Range");
+    if (rangeHeader) reqHeaders.set("Range", rangeHeader);
+    const ifRange = c.req.header("If-Range");
+    if (ifRange) reqHeaders.set("If-Range", ifRange);
+    const upstream = await fetchImpl(upstreamUrl, {
+      method: "GET",
+      headers: reqHeaders,
+      redirect: "follow"
+    });
+    if (!upstream.ok && upstream.status !== 206) {
+      return c.json(
+        { error: `Audio file unavailable (upstream ${upstream.status})` },
+        upstream.status === 404 ? 404 : 502
+      );
+    }
+    const resHeaders = new Headers();
+    resHeaders.set("Content-Type", upstream.headers.get("Content-Type") || "audio/mpeg");
+    resHeaders.set("Accept-Ranges", upstream.headers.get("Accept-Ranges") || "bytes");
+    const contentLength = upstream.headers.get("Content-Length");
+    if (contentLength) resHeaders.set("Content-Length", contentLength);
+    const contentRange = upstream.headers.get("Content-Range");
+    if (contentRange) resHeaders.set("Content-Range", contentRange);
+    const etag = upstream.headers.get("ETag");
+    if (etag) resHeaders.set("ETag", etag);
+    resHeaders.set("Cache-Control", "public, max-age=2592000, immutable");
+    resHeaders.set("Access-Control-Allow-Origin", "*");
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: resHeaders
+    });
+  });
+  return router;
+}
+
 // src/services/bitable_sync.ts
 var BATCH_SIZE = 100;
 var MAX_LINKED_RECORDS = 500;
@@ -5868,6 +6156,8 @@ function createApp(options = {}) {
   app2.get("/health", (c) => c.json({ ok: true }));
   app2.route("/", createRedirectRouter(options));
   app2.route("/public/intel", createIntelPublicRouter());
+  app2.route("/public/cyber", createCyberPublicRouter());
+  app2.route("/media/cyber", createCyberMediaRouter(options));
   app2.route("/feishu/card", createFeishuCardRouter(options));
   app2.route("/feishu/event", createFeishuEventRouter(options));
   app2.use("/api/*", requireBearerAuth);
@@ -5881,6 +6171,7 @@ function createApp(options = {}) {
     "/api/intel",
     createIntelItemsRouter({ ...options, onNewHighGrants: notifyHighPriorityGrants })
   );
+  app2.route("/api/cyber", createCyberApiRouter());
   app2.post("/api/sync/bitable", async (c) => {
     try {
       const feishu = new FeishuClient(c.env, fetchImpl);
@@ -5932,7 +6223,7 @@ var src_default = {
 
 // src/pages_entry.ts
 var app = createApp();
-var DYNAMIC_PREFIXES = ["/health", "/r/", "/oauth/", "/feishu/", "/api/", "/public/"];
+var DYNAMIC_PREFIXES = ["/health", "/r/", "/oauth/", "/feishu/", "/api/", "/public/", "/media/"];
 var pages_entry_default = {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
