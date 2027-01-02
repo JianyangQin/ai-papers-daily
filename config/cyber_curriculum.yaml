@@ -1,0 +1,487 @@
+# 🛡️ 网安课堂 · 4 阶段 60 讲系统进阶课纲
+# 支持直接编辑此表或通过 /api/cyber/topics 接口自由增删改排序。
+
+topics:
+  # ==================== 第一阶段：网络与密码学底座（第 1~15 讲） ====================
+  - id: c001-cia-threat-model
+    lesson_no: 1
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 安全思维入门
+    title: 安全世界的基石：CIA 三元组与 STRIDE 威胁建模
+    objectives: ["理解机密性、完整性、可用性三者的取舍", "掌握用 STRIDE 拆解系统风险的思考框架", "结合真实故障案例看清安全不是绝对防御而是风险管理"]
+
+  - id: c002-tcp-ip-risks
+    lesson_no: 2
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 网络协议安全
+    title: TCP/IP 协议栈的天生软肋：三次握手、SYN Flood 与会话劫持
+    objectives: ["搞懂 TCP 为什么天生信任对端", "理解 SYN Flood 放大耗尽与 SYN Cookie 原理", "认识 IP 欺骗与序列号预测的历史演进"]
+
+  - id: c003-dns-hijack-doh
+    lesson_no: 3
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 网络协议安全
+    title: 互联网的电话簿危机：DNS 劫持、缓存投毒与 DoH/DNSSEC
+    objectives: ["理解明文 UDP 查询为什么极易被劫持", "听懂 Kaminsky 缓存投毒攻击的精妙之处", "区分 DNSSEC 与 DoH/DoT 各自解决什么问题"]
+
+  - id: c004-arp-bgp-routing
+    lesson_no: 4
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 网络协议安全
+    title: 局域网与主干网的信任裂缝：ARP 欺骗与 BGP 路由劫持
+    objectives: ["看懂局域网中间人攻击的第一步 ARP 欺骗", "了解国家级/运营商级 BGP 劫持为何能断网半个地球", "认识 RPKI 如何给互联网路由上锁"]
+
+  - id: c005-symmetric-crypto
+    lesson_no: 5
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 密码学直觉
+    title: 对称加密的艺术：从凯撒密码到 AES-GCM 认证加密
+    objectives: ["用直觉理解混淆、扩散与分组模式 ECB/CBC 的坑", "明白为什么不能只加密不认证（Padding Oracle）", "认识现代主力 AEAD 与 AES-GCM"]
+
+  - id: c006-asymmetric-rsa-ecc
+    lesson_no: 6
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 密码学直觉
+    title: 公钥密码学奇迹：不碰面也能交换密钥（DH、RSA 与椭圆曲线 ECC）
+    objectives: ["用颜料混合比喻听懂 Diffie-Hellman 密钥交换", "理解 RSA 大数分解与 ECC 为什么密钥更短更安全", "了解后量子密码（PQC）为什么提上日程"]
+
+  - id: c007-hash-mac-signature
+    lesson_no: 7
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 密码学直觉
+    title: 数字指纹与防伪印章：密码学哈希、HMAC 与数字签名
+    objectives: ["搞清哈希的雪崩效应、抗碰撞性与 SHA-256", "理解长度扩展攻击与 HMAC 的设计智慧", "分清加密与数字签名在私钥/公钥方向上的区别"]
+
+  - id: c008-pki-certificates
+    lesson_no: 8
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 密码学直觉
+    title: 你凭什么相信浏览器那把小绿锁？PKI、CA 证书链与吊销难题
+    objectives: ["理解根证书、中间证书与域名验证 DV/OV/EV", "了解 DigiNotar 等 CA 失陷惨案", "认识证书透明度 CT 与 OCSP Stapling"]
+
+  - id: c009-tls13-handshake
+    lesson_no: 9
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 网络协议安全
+    title: 一场跨越千里的加密握手：TLS 1.3 如何实现前向保密与 1-RTT
+    objectives: ["走完一次 HTTPS 连接从 TCP 到 TLS 1.3 的全流程", "听懂什么是前向保密（PFS）及其防事后解密的价值", "理解 0-RTT 重放风险与降级攻击防御"]
+
+  - id: c010-password-storage
+    lesson_no: 10
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 身份与认证
+    title: 为什么大厂脱库后黑客也能秒破密码？加盐、彩虹表与 Argon2
+    objectives: ["明白明文和裸 MD5 为什么是绝对禁区", "听懂加盐（Salt）如何废掉彩虹表", "认识慢哈希 bcrypt/scrypt/Argon2 如何对抗 GPU 暴力破解"]
+
+  - id: c011-session-cookie-jwt
+    lesson_no: 11
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 身份与认证
+    title: 登录态背后的攻防：Cookie、Session 与 JWT 的经典陷阱
+    objectives: ["对比服务端 Session 与无状态 JWT 的优劣", "牢记 HttpOnly、Secure、SameSite 三把锁", "避开 JWT alg=none、弱密钥与无法提前吊销的坑"]
+
+  - id: c012-oauth2-oidc-sso
+    lesson_no: 12
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 身份与认证
+    title: “用微信/飞书一键登录”安全吗？OAuth 2.0、OIDC 与 PKCE 原理
+    objectives: ["分清授权（OAuth2）与认证（OIDC）的本质区别", "听懂授权码模式如何保护 Access Token 不暴露给前端", "了解 redirect_uri 校验不严导致的账号接管"]
+
+  - id: c013-mfa-passkey-fido2
+    lesson_no: 13
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 身份与认证
+    title: 告别密码时代：短信验证码的脆弱性、TOTP 与抗钓鱼 Passkey
+    objectives: ["了解 SIM 换卡与实时中间人钓鱼如何绕过短信/TOTP", "听懂 FIDO2/WebAuthn 公钥挑战与域名绑定机制", "为什么 Passkey 能从原理上免疫钓鱼网站"]
+
+  - id: c014-access-control-models
+    lesson_no: 14
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 身份与认证
+    title: 最小权限原则：DAC、MAC、RBAC 与 ABAC 访问控制演进
+    objectives: ["用真实公司场景区分 RBAC 与 ABAC", "理解为什么角色爆炸会逼出属性策略引擎（OPA）", "建立默认拒绝（Default Deny）的架构习惯"]
+
+  - id: c015-ddos-defense
+    lesson_no: 15
+    stage: stage1-foundation
+    stage_label: 第一阶段：网络与密码学底座
+    module: 网络协议安全
+    title: 洪水猛兽如何拦截：L3/L4 放大攻击、CC 攻击与 Anycast 清洗
+    objectives: ["区分带宽耗尽型、协议栈耗尽型与应用层 CC 攻击", "理解 NTP/Memcached 反射放大为什么能以小博大", "听懂 CDN Anycast 流量牵引与边缘清洗的底层逻辑"]
+
+  # ==================== 第二阶段：Web、系统与漏洞攻防（第 16~32 讲） ====================
+  - id: c016-sql-injection
+    lesson_no: 16
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: Web 漏洞攻防
+    title: 永不落幕的漏洞之王：SQL 注入的原理、盲注与参数化根治
+    objectives: ["听懂数据与指令混为一谈这个安全原罪", "了解联合查询、布尔盲注与时间盲注思路", "为什么预编译参数化查询能从根上消灭 SQLi"]
+
+  - id: c017-xss-and-csp
+    lesson_no: 17
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: Web 漏洞攻防
+    title: 浏览器里的特洛伊木马：存储/反射/DOM 型 XSS 与 CSP 纵深防御
+    objectives: ["区分三类 XSS 及其如何窃取会话或接管页面", "理解上下文感知输出编码与现代框架自动转义", "认识内容安全策略（CSP）如何作为第二道防线"]
+
+  - id: c018-csrf-and-cors
+    lesson_no: 18
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: Web 漏洞攻防
+    title: 借刀杀人的跨站攻击：同源策略、CSRF 攻防与 CORS 配置误区
+    objectives: ["彻底理解浏览器同源策略（SOP）保护什么、不保护什么", "听懂 CSRF 如何利用浏览器自动带 Cookie 的习惯", "避开 CORS 返回任意 Origin + Credentials 的致命错误"]
+
+  - id: c019-ssrf-cloud-metadata
+    lesson_no: 19
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: Web 漏洞攻防
+    title: 从外网直插内网心脏：SSRF 漏洞如何打穿云主机元数据接口
+    objectives: ["理解服务器端请求伪造如何把服务器变成内网跳板", "复盘 Capital One 云数据泄露与 169.254.169.254", "掌握出站白名单与 AWS IMDSv2 的防御机制"]
+
+  - id: c020-idor-business-logic
+    lesson_no: 20
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: Web 漏洞攻防
+    title: 扫描器最难发现的漏洞：越权访问（IDOR）与并发竞态业务逻辑缺陷
+    objectives: ["区分水平越权与垂直越权", "理解零元购、重复领券背后的 TOCTOU 并发竞态", "建立对象级权限校验与幂等锁的工程意识"]
+
+  - id: c021-deserialization-rce
+    lesson_no: 21
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: Web 漏洞攻防
+    title: 把数据还原成代码执行：反序列化漏洞与 Gadget 链原理
+    objectives: ["听懂 Java/Python Pickle/PHP 反序列化为何危险", "理解什么叫利用链（Gadget Chain）", "坚持只用纯数据格式 JSON 并禁用不安全反序列化"]
+
+  - id: c022-file-upload-path-traversal
+    lesson_no: 22
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: Web 漏洞攻防
+    title: 看似普通的上传按钮：文件上传 WebShell 与路径穿越（../）攻防
+    objectives: ["明白为什么只校验后缀名或 Content-Type 会被绕过", "理解目录穿越如何读走 /etc/passwd 或覆盖 SSH 公钥", "掌握对象存储隔离、重命名与去执行权限的最佳实践"]
+
+  - id: c023-os-privilege-sandbox
+    lesson_no: 23
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 系统与二进制安全
+    title: 操作系统的城墙：用户态/内核态隔离、Linux Capabilities 与沙箱
+    objectives: ["理解 Ring 0 与 Ring 3 硬件特权级隔离", "认识 Linux 权限拆分（Capabilities）与 seccomp 系统调用过滤", "看懂浏览器与代码执行沙箱如何困住恶意程序"]
+
+  - id: c024-stack-overflow-rop
+    lesson_no: 24
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 系统与二进制安全
+    title: 内存安全第一课：栈溢出、返回地址劫持与 ROP 攻防演进
+    objectives: ["用听得懂的比喻理解函数调用栈与缓冲区溢出", "了解黑客如何从直接写 Shellcode 演进到面向返回编程（ROP）", "理解为什么 Rust 与内存安全语言正成为国家级推荐"]
+
+  - id: c025-heap-uaf-mitigations
+    lesson_no: 25
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 系统与二进制安全
+    title: 现代漏洞利用主战场：UAF 释放后重用与 ASLR/DEP/Canary 防护盾
+    objectives: ["听懂堆内存里的 Use-After-Free 为什么高频出现在浏览器与内核", "理解栈金丝雀 Canary、不可执行栈 DEP、地址随机化 ASLR 三大防线", "明白安全防护是不断提高攻击者成本的博弈"]
+
+  - id: c026-supply-chain-attacks
+    lesson_no: 26
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 供应链与开源安全
+    title: 你装的开源包真的干净吗？软件供应链投毒、依赖混淆与 SBOM
+    objectives: ["了解拼写劫持（Typosquatting）与内部包依赖混淆攻击", "回顾 SolarWinds 与 npm/PyPI 投毒事件", "认识锁文件校验、SBOM 物料清单与 SLSA 构建溯源"]
+
+  - id: c027-cve-heartbleed
+    lesson_no: 27
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 经典 CVE 案例精讲
+    title: 经典 CVE 拆解（一）：Heartbleed 心脏出血——少写一行边界检查的全球地震
+    objectives: ["听懂 OpenSSL 心跳包越界读取如何直接泄出服务器内存私钥", "反思 C 语言手动内存管理与开源基础设施维护困境", "总结漏洞应急响应中的证书吊销与密钥轮换教训"]
+
+  - id: c028-cve-log4shell
+    lesson_no: 28
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 经典 CVE 案例精讲
+    title: 经典 CVE 拆解（二）：Log4Shell——一行日志打穿半个互联网
+    objectives: ["听懂日志组件支持 JNDI 远程类加载为何演变成核弹级 RCE", "理解隐蔽深层间接依赖带来的资产排查噩梦", "掌握“非必要不默认开启高危动态特性”的设计铁律"]
+
+  - id: c029-cve-xz-utils
+    lesson_no: 29
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 经典 CVE 案例精讲
+    title: 经典 CVE 拆解（三）：XZ Utils 潜伏两年后门——社会工程与开源投毒教科书
+    objectives: ["复盘攻击者如何用两年时间通过社工夺取开源项目维护权", "了解隐藏在二进制测试文件里的 SSH 认证绕过后门", "致敬发现 500 毫秒延迟异常的工程师，体会可观测性的价值"]
+
+  - id: c030-social-engineering-phishing
+    lesson_no: 30
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 攻防对抗思维
+    title: 系统最薄弱的一环往往是人：鱼叉钓鱼、水坑攻击与商业邮件诈骗
+    objectives: ["看懂攻击者如何结合公开情报（OSINT）定制高可信诱饵", "了解 SPF/DKIM/DMARC 邮件防伪三件套", "理解如何用技术手段兜底人的失误（而非只靠安全意识培训）"]
+
+  - id: c031-ransomware-killchain
+    lesson_no: 31
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 攻防对抗思维
+    title: 勒索软件如何一步步瘫痪医院和企业？从初始入侵到双重勒索
+    objectives: ["拆解勒索团伙从边界突破、内网横向到全盘加密的完整链条", "理解现代“加密+窃密曝光”双重勒索模式", "牢记 3-2-1 不可变离线备份作为最后底线"]
+
+  - id: c032-fuzzing-static-analysis
+    lesson_no: 32
+    stage: stage2-offensive-vuln
+    stage_label: 第二阶段：Web、系统与漏洞攻防
+    module: 安全研发与测试
+    title: 在黑客之前找到漏洞：SAST 静态扫描、DAST 与覆盖率引导模糊测试（Fuzzing）
+    objectives: ["对比白盒 SAST、黑盒 DAST 与交互式 IAST 的适用场景", "听懂 AFL/libFuzzer 如何用变异+代码覆盖率自动挖出深层 Bug", "理解安全左移（DevSecOps）如何融入 CI/CD"]
+
+  # ==================== 第三阶段：现代安全架构与企业防御（第 33~47 讲） ====================
+  - id: c033-defense-in-depth-zero-trust
+    lesson_no: 33
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 安全架构演进
+    title: 从“护城河”到“永不信任，始终验证”：纵深防御与零信任架构（Zero Trust）
+    objectives: ["明白传统 VPN+内网即信任模式在云时代为何失效", "掌握零信任三大核心：持续身份校验、最小权限、微隔离", "参考 Google BeyondCorp 落地思路"]
+
+  - id: c034-waf-ids-ips-edr
+    lesson_no: 34
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 检测与防御体系
+    title: 企业安全设备全景图：防火墙、WAF、IDS/IPS 与终端 EDR 各自守哪道门？
+    objectives: ["理清网络边界防火墙、Web 应用防火墙与主机 EDR 的分工", "理解特征匹配与异常行为检测的误报/漏报权衡", "明白单一安全盒子无法银弹防御"]
+
+  - id: c035-siem-soar-soc
+    lesson_no: 35
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 检测与防御体系
+    title: 安全运营中心（SOC）的大脑：日志审计、SIEM 关联分析与 SOAR 自动编排
+    objectives: ["理解为什么攻击者最怕留下不可篡改的日志", "听懂 SIEM 如何把零散告警串成一条攻击链", "了解告警疲劳痛点与自动化响应剧本（Playbook）"]
+
+  - id: c036-container-docker-security
+    lesson_no: 36
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 云原生安全
+    title: 容器不是虚拟机：Docker Namespace/Cgroups 隔离与常见容器逃逸姿势
+    objectives: ["搞清容器共享宿主机内核带来的天然风险", "认识 --privileged、挂载 docker.sock 等高危配置误区", "掌握非 root 运行、只读文件系统与镜像漏洞扫描"]
+
+  - id: c037-k8s-cloud-native-security
+    lesson_no: 37
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 云原生安全
+    title: Kubernetes 安全四层防御：集群、命名空间、Pod 沙箱与供应链准入
+    objectives: ["了解 K8s 4C 安全模型与 RBAC 过度授权风险", "认识 NetworkPolicy 微隔离与 gVisor/Kata 强隔离运行时", "用 Admission Controller 拦截不合规镜像上线"]
+
+  - id: c038-secrets-kms-hsm
+    lesson_no: 38
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 密钥与凭证治理
+    title: 别再把 API Key 写进代码仓库了！密钥全生命周期管理、KMS 与信封加密
+    objectives: ["盘点硬编码密钥泄露的真实灾难场景", "听懂信封加密（Envelope Encryption）与 KMS 密钥轮换", "了解动态短期凭证与 Git 提交前密钥扫描"]
+
+  - id: c039-api-security-owasp
+    lesson_no: 39
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 应用与接口安全
+    title: 微服务时代的新攻击面：OWASP API Top 10、BOLA 与接口滥用防护
+    objectives: ["理解为什么传统 WAF 很难看懂业务 API 逻辑漏洞", "掌握对象级鉴权（BOLA）、过度数据暴露与限流防刷", "用 API 网关统一收口认证、审计与配额治理"]
+
+  - id: c040-data-security-privacy
+    lesson_no: 40
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 数据与隐私保护
+    title: 数据要素时代的安全底座：分类分级、数据脱敏、K-匿名与差分隐私
+    objectives: ["理解“看似匿名的数据”为何仍会被关联重识别", "用白话听懂差分隐私“加精准噪声”的数学直觉", "了解静态加密、传输加密与可信执行环境（TEE/机密计算）"]
+
+  - id: c041-mitre-attack-framework
+    lesson_no: 41
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 攻防框架与运营
+    title: 用一张地图看懂所有黑客手法：MITRE ATT&CK 战术与技术矩阵
+    objectives: ["区分杀伤链（Kill Chain）与 ATT&CK 行为矩阵", "听懂初始访问、持久化、提权、凭证窃取、横向移动等核心战术", "明白蓝队如何用 ATT&CK 排查自家防御覆盖盲区"]
+
+  - id: c042-incident-response
+    lesson_no: 42
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 应急响应与韧性
+    title: 半夜三点发现被黑了怎么办？NIST 应急响应六步法与取证保鲜
+    objectives: ["记住应急响应黄金顺序：准备→检测→遏制→根除→恢复→复盘", "明白为什么千万别第一时间重启服务器（保护内存取证）", "建立事前演练与最小爆炸半径思维"]
+
+  - id: c043-threat-intel-ioc
+    lesson_no: 43
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 攻防框架与运营
+    title: 威胁情报与痛点金字塔：从哈希/IP 封禁到识别攻击者 TTP 行为
+    objectives: ["听懂 David Bianco 痛苦金字塔（Pyramid of Pain）", "明白为什么只封 IP 和文件哈希治标不治本", "了解 STIX/TAXII 情报共享与告警降噪思路"]
+
+  - id: c044-red-blue-purple-team
+    lesson_no: 44
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 攻防框架与运营
+    title: 护网行动与实战演练：红队、蓝队与紫队协同如何锤炼真实防御力
+    objectives: ["理解渗透测试、红队演练与紫队协同的区别", "看懂攻防演练中常见的钓鱼、弱口令、边界资产遗漏突破口", "明白演练的终点不是打分而是修复短板"]
+
+  - id: c045-hardware-tee-sidechannel
+    lesson_no: 45
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 硬件与底层安全
+    title: 当硬件本身也会泄密：侧信道攻击、Meltdown/Spectre 与可信计算 TEE
+    objectives: ["用听得懂的例子理解功耗/时间侧信道攻击", "听懂 CPU 预测执行漏洞 Meltdown/Spectre 为什么震撼业界", "认识 Intel SGX/TDX 与机密计算如何保护敏感数据与模型权重"]
+
+  - id: c046-compliance-mlps-gdpr
+    lesson_no: 46
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 法规与治理标准
+    title: 合规不是走过场：网络安全法、等保 2.0、数据安全法与 GDPR 核心红线
+    objectives: ["理清中国网络安全三驾马车（网安法/数安法/个保法）的重点", "了解等保 2.0“一个中心三重防护”与 GDPR 高额罚款逻辑", "理解合规要求如何倒逼企业安全架构升级"]
+
+  - id: c047-security-sdlc
+    lesson_no: 47
+    stage: stage3-architecture
+    stage_label: 第三阶段：现代安全架构与企业防御
+    module: 安全研发与测试
+    title: 把安全揉进研发日常：微软 SDL、安全设计评审与 Bug Bounty 众测生态
+    objectives: ["理解漏洞发现越晚修复成本呈指数级上升", "认识威胁建模评审、安全基线与自动化门禁", "了解大厂漏洞赏金计划如何借全球白帽力量守护产品"]
+
+  # ==================== 第四阶段：AI 与大模型安全衔接（第 48~60 讲） ====================
+  - id: c048-ai-security-landscape
+    lesson_no: 48
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: AI 安全全景
+    title: 传统网安遇见大模型：为什么确定性规则拦不住概率型 AI 风险？
+    objectives: ["对比传统软件漏洞与 AI 模型固有脆弱性的本质差异", "认识 OWASP Top 10 for LLM Applications 全景", "建立“AI 系统 = 模型 + 数据 + 工具 + 传统软件”的系统视角"]
+
+  - id: c049-adversarial-evasion
+    lesson_no: 49
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 模型鲁棒性
+    title: 肉眼看不见的像素噪音如何骗过自动驾驶？对抗样本与鲁棒性攻防
+    objectives: ["用直觉理解高维空间决策边界与对抗扰动（FGSM/PGD）", "了解物理世界对抗贴纸对视觉检测的真实威胁", "认识对抗训练与认证鲁棒性（Randomized Smoothing）"]
+
+  - id: c050-data-poisoning-backdoor
+    lesson_no: 50
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 训练数据安全
+    title: 在源头埋下定时炸弹：预训练/微调数据投毒与模型后门（Backdoor）攻击
+    objectives: ["听懂极少量投毒样本如何让大模型在特定触发词下变身", "认识开源权重与 LoRA 适配器里的供应链后门风险", "了解数据清洗、后门检测与神经元剪枝防御"]
+
+  - id: c051-prompt-injection
+    lesson_no: 51
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 大模型核心攻击
+    title: AI 时代的 SQL 注入：直接与间接提示词注入（Prompt Injection）原理解析
+    objectives: ["看透提示词注入和 SQL 注入同根同源：指令与不可信数据混在同一上下文", "听懂网页/邮件/PDF 里的间接注入如何劫持你的 AI 助手", "理解指令层级（Instruction Hierarchy）与结构化隔离思路"]
+
+  - id: c052-jailbreak-alignment
+    lesson_no: 52
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 大模型核心攻击
+    title: 角色扮演与多轮诱导：大模型越狱（Jailbreak）演化史与安全对齐本质
+    objectives: ["盘点从奶奶漏洞、编码绕过到多轮渐进越狱与自动化 GCG 攻击", "理解 RLHF/DPO 安全对齐为什么存在泛化缺口与过度拒绝权衡", "认识电路断路器（Circuit Breakers）等表征工程新防线"]
+
+  - id: c053-rag-security-leakage
+    lesson_no: 53
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: AI 应用安全
+    title: 企业知识库变泄密口？RAG 检索投毒、越权召回与上下文隐私泄露
+    objectives: ["理解向量数据库检索不带文档级权限（ACL）的越权灾难", "听懂 PoisonedRAG 如何篡改企业问答结果", "掌握文档权限透传、内容过滤与来源溯源设计"]
+
+  - id: c054-agent-tool-hijacking
+    lesson_no: 54
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 智能体安全
+    title: 当 AI 拥有了手脚：Agent 工具调用越权、混淆代理人与误操作防线
+    objectives: ["理解从聊天机器人到自主执行 Agent 后风险为何跃升一个量级", "听懂经典“混淆代理人（Confused Deputy）”问题在 Agent 中的复现", "掌握最小工具权限、敏感操作人工二次确认与操作回滚"]
+
+  - id: c055-mcp-multi-agent-security
+    lesson_no: 55
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 智能体安全
+    title: MCP 生态与多智能体治理：工具描述投毒、身份委派与跨 Agent 蠕虫
+    objectives: ["了解 MCP Server 工具说明里藏恶意指令（Tool Poisoning）的原理", "听懂企业级 MCP 网关如何传递独立机器身份与人类权限审计", "警惕多智能体协作中的错误级联与提示词蠕虫扩散"]
+
+  - id: c056-code-agent-sandbox
+    lesson_no: 56
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 智能体安全
+    title: 编程 Agent 与 Computer Use 的安全笼子：代码沙箱、凭据隔离与网络出站控制
+    objectives: ["看清给 AI 终端执行权限后可能发生的删库、窃密与反弹 Shell", "设计三层安全笼：临时容器/微虚机沙箱 + 零宿主凭据 + 出站域名白名单", "借鉴大厂无人值守 Coding Agent 网关治理实践"]
+
+  - id: c057-model-privacy-extraction
+    lesson_no: 57
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 模型资产与隐私
+    title: 模型也会“说漏嘴”：训练数据提取、成员推理攻击与模型窃取（蒸馏盗版）
+    objectives: ["听懂大模型记忆效应如何导致个人隐私或代码被原样套出", "理解成员推理（MIA）如何判断某人病历是否在训练集中", "认识 API 频率检测、水印与输出扰动如何防恶意蒸馏窃取"]
+
+  - id: c058-ai-red-teaming
+    lesson_no: 58
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 评测与治理
+    title: 如何科学测出大模型的安全底线？自动化 AI 红队测试与基准评测设计
+    objectives: ["对比人工红队与自动化攻击 Agent 红队的互补关系", "避开基准污染、评估器偏见与“只测表面拒答率”的误区", "理解持续红队回归测试在模型上线门禁中的作用"]
+
+  - id: c059-guardrails-formal-safety
+    lesson_no: 59
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 评测与治理
+    title: 从“劝 AI 听话”到“数学上拦住它”：输入输出护栏与形式化可验证 Agent 安全
+    objectives: ["区分软性提示词约束、外置分类器护栏与确定性策略执行引擎", "听懂为什么关键动作必须用符号/策略规则做确定性拦截（如 CaMeL 思路）", "展望信息流控制（IFC）与形式化验证在 AI 安全里的前沿趋势"]
+
+  - id: c060-cyber-career-roadmap
+    lesson_no: 60
+    stage: stage4-ai-security
+    stage_label: 第四阶段：AI 与大模型安全衔接
+    module: 毕业总复习
+    title: 第 60 讲总复盘：把网安底座与 AI 安全连成一张网，下一步怎么继续深挖？
+    objectives: ["串联 4 大阶段的核心安全第一性原理：边界、身份、最小权限、可验证、可审计", "梳理网安与 AI 安全交叉领域最有价值的科研选题与工程赛道", "推荐持续精进的经典顶会（USENIX Security/S&P/CCS/NDSS）与实战靶场"]

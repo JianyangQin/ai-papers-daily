@@ -5,6 +5,7 @@ description = "Daily AI paper discovery, deep Chinese analysis, static site publ
 requires-python = ">=3.11"
 dependencies = [
     "beautifulsoup4>=4.12.3",
+    "edge-tts>=7.4.3",
     "feedparser>=6.0.14",
     "httpx>=0.28.0",
     "mkdocs-material>=9.5.49",

@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from pipeline.writer import parse_article_frontmatter
+from site_builder.build_cyber import build_cyber_sources
 from site_builder.build_intel import build_intel_sources
 
 MONTH_DIR_RE = re.compile(r"^\d{6}$")
@@ -361,6 +362,15 @@ def build_site_sources(
     )
     nav.extend(intel_nav)
 
+    # Parallel Cybersecurity Daily Classroom tab (🛡️ 网安课堂)
+    cyber_nav, cyber_count = build_cyber_sources(
+        cyber_dir=Path("cyber_class"),
+        curriculum_path=Path("config/cyber_curriculum.yaml"),
+        docs_dir=docs_dir,
+        site_base_url=site_url or worker_base_url,
+    )
+    nav.extend(cyber_nav)
+
     mkdocs_config: dict[str, Any] = {
         "site_name": site_name,
         "docs_dir": str(docs_dir.resolve()) if docs_dir.is_absolute() else str(docs_dir),
@@ -407,12 +417,13 @@ def build_site_sources(
             "pymdownx.details",
             "pymdownx.mark",
         ],
-        "extra_css": ["assets/extra.css", "assets/intel-monitor.css"],
+        "extra_css": ["assets/extra.css", "assets/intel-monitor.css", "assets/cyber-player.css"],
         "extra_javascript": [
             "assets/mathjax-on-demand.js",
             "assets/right-toc.js",
             "assets/intel-monitor.js",
             "assets/intel-jobs.js",
+            "assets/cyber-player.js",
         ],
         "nav": nav,
     }
@@ -429,6 +440,7 @@ def build_site_sources(
         "topics": len(by_topic),
         "months": len(by_month),
         "intel_counts": intel_counts,
+        "cyber_lessons": cyber_count,
     }
 
 

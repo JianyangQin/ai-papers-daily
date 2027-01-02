@@ -11,6 +11,11 @@ import { createWatchlistRouter } from "./routes/watchlist.js";
 import { createIntelItemsRouter } from "./intel/routes_items.js";
 import { createIntelPublicRouter } from "./intel/routes_public.js";
 import { notifyHighPriorityGrants } from "./intel/feishu_intel_card.js";
+import {
+  createCyberApiRouter,
+  createCyberMediaRouter,
+  createCyberPublicRouter,
+} from "./cyber/routes_cyber.js";
 import { syncBitableAll } from "./services/bitable_sync.js";
 import { FeishuClient } from "./services/feishu_api.js";
 import { triggerGithubWorkflow } from "./services/github_dispatch.js";
@@ -26,6 +31,8 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
   // Public tracking redirect & Feishu OAuth callback
   app.route("/", createRedirectRouter(options));
   app.route("/public/intel", createIntelPublicRouter());
+  app.route("/public/cyber", createCyberPublicRouter());
+  app.route("/media/cyber", createCyberMediaRouter(options));
 
   // Feishu interactive card & event callbacks
   app.route("/feishu/card", createFeishuCardRouter(options));
@@ -43,6 +50,7 @@ export function createApp(options: AppOptions = {}): Hono<{ Bindings: Env }> {
     "/api/intel",
     createIntelItemsRouter({ ...options, onNewHighGrants: notifyHighPriorityGrants })
   );
+  app.route("/api/cyber", createCyberApiRouter());
   app.post("/api/sync/bitable", async (c) => {
     try {
       const feishu = new FeishuClient(c.env, fetchImpl);

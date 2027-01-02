@@ -33,6 +33,10 @@ const INTEL_SYN_SQL = readFileSync(
   resolve(__dirname, "../../migrations/0006_intel_synthesis.sql"),
   "utf8"
 );
+const CYBER_SQL = readFileSync(
+  resolve(__dirname, "../../migrations/0007_cyber_class.sql"),
+  "utf8"
+);
 
 type SqlParam = string | number | null | Uint8Array;
 
@@ -115,6 +119,7 @@ export function createTestD1(): D1Database {
   sqlite.exec(INTEL_SQL);
   sqlite.exec(INTEL_V2_SQL);
   sqlite.exec(INTEL_SYN_SQL);
+  sqlite.exec(CYBER_SQL);
 
   const d1 = {
     prepare(sql: string) {

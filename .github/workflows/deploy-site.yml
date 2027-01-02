@@ -7,6 +7,8 @@ on:
       - "papers/**"
       - "threat_intel/**"
       - "intel/**"
+      - "cyber_class/**"
+      - "config/cyber_curriculum.yaml"
       - "site_builder/**"
       - ".github/workflows/deploy-site.yml"
   workflow_run:
@@ -15,6 +17,7 @@ on:
       - "Submit Single Paper"
       - "Daily Threat Intel Pipeline"
       - "Research Intel Cloud Collector"
+      - "Cybersecurity Daily Classroom"
     types:
       - completed
   workflow_dispatch:

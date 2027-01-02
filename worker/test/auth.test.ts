@@ -99,6 +99,8 @@ describe("Worker foundation, D1 schema, and auth", () => {
         "intel_seen_urls",
         "intel_job_snapshots",
         "intel_synthesis_reports",
+        "cyber_topics",
+        "cyber_lessons",
       ])
     );
 
