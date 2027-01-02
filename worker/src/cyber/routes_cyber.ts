@@ -155,7 +155,7 @@ export function createCyberMediaRouter(options: AppOptions = {}): Hono<{ Binding
     }
 
     const resHeaders = new Headers();
-    resHeaders.set("Content-Type", upstream.headers.get("Content-Type") || "audio/mpeg");
+    resHeaders.set("Content-Type", "audio/mpeg");
     resHeaders.set("Accept-Ranges", upstream.headers.get("Accept-Ranges") || "bytes");
     const contentLength = upstream.headers.get("Content-Length");
     if (contentLength) resHeaders.set("Content-Length", contentLength);
